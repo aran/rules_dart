@@ -563,6 +563,7 @@ bzl_library(
     deps = [
         ":toolchain_selection",
         ":toolchains_repo",
+        "//dart:custom_sdks",
         "//dart:digest",
     ],
 )

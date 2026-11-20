@@ -3630,6 +3630,19 @@ adds nothing else to the files Bazel's repository cache keys your rule by.
 `bazel run @overhead//downloads:check` checks that every download in your
 `.bzl` files goes through it (overhead's README).
 
+### SDK tags of your own extension
+
+An extension that declares SDKs the way `dart` does (tags such as
+`dart.release` and `dart.custom_sdk` in the root module, and `use_sdk` to
+choose one) can apply the same rules with `custom_sdks` from
+`@rules_dart//dart:custom_sdks.bzl`: only the root module declares or chooses an
+SDK, each name is a letter followed by letters, digits and underscores
+(`sdk_name_error`), is not the default release's and is declared once, and
+`use_sdk` names one declared SDK. It takes the extension's name, the tags with a
+function checking each one's attributes, the name of the tag requesting a
+release by version (`toolchain` for `dart`) with the names those requests
+declare, and returns the SDKs or the message to fail with.
+
 ### A platform that bundles Dart
 
 To build with a Dart SDK of your own, use the tags in

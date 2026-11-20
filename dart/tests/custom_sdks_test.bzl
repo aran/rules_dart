@@ -1,10 +1,11 @@
 """Unit tests for the tags declaring Dart SDKs, and the toolchains generated for them."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
+load("//dart:custom_sdks.bzl", "sdk_name_error", shared_custom_sdks = "custom_sdks")
 load("//dart:repositories.bzl", "dart_cross_tools_attrs", "dart_sdk_repo_attrs")
 
 # buildifier: disable=bzl-visibility
-load("//dart/private:custom_sdks.bzl", "custom_sdks", "sdk_name_error")
+load("//dart/private:custom_sdks.bzl", "custom_sdks")
 
 # buildifier: disable=bzl-visibility
 load("//dart/private:sdk_source_repo.bzl", "dart_source_archive_prefix", "dart_source_archive_url")
@@ -92,6 +93,39 @@ def _names_are_checked_test_impl(ctx):
         custom_sdks([_module(release = [_release(name = "x")])], ["dart", "x"], "dart"),
         'dart.toolchain(name = "x")',
     )
+    return unittest.end(env)
+
+def _another_extension_is_named_test_impl(ctx):
+    env = unittest.begin(ctx)
+
+    # Another extension, with tags of its own names, is named in every message
+    # by its own extension and tags.
+    def module(name = "root", is_root = True, pinned = [], use_sdk = []):
+        return struct(name = name, is_root = is_root, tags = struct(pinned = pinned, use_sdk = use_sdk))
+
+    def plan(*modules):
+        return shared_custom_sdks(
+            list(modules),
+            "flutter",
+            "Flutter SDK",
+            {"pinned": lambda tag, declared: "%s has no digest." % declared if not tag.sha256 else None},
+            "version",
+            ["flutter", "x"],
+            "flutter",
+        )
+
+    def pinned(name, sha256 = "0" * 64):
+        return struct(name = name, sha256 = sha256)
+
+    result = plan(module(pinned = [pinned("fork")], use_sdk = [_use("fork")]))
+    asserts.equals(env, None, result.error)
+    asserts.equals(env, "fork", result.use)
+    asserts.equals(env, {"fork": "pinned"}, {n: s.kind for n, s in result.sdks.items()})
+    _refused(env, plan(module(pinned = [pinned("x")])), '"x" is declared by both flutter.pinned(name = "x") and flutter.version(name = "x")')
+    _refused(env, plan(module(pinned = [pinned("flutter")])), "takes the name of the release", "flutter.use_sdk")
+    _refused(env, plan(module(pinned = [pinned("fork", sha256 = "")])), 'flutter.pinned(name = "fork") has no digest.')
+    _refused(env, plan(module(), module(name = "lib", is_root = False, use_sdk = [_use("fork")])), 'flutter.use_sdk(name = "fork") in module lib chooses the Flutter SDK')
+    _refused(env, plan(module(use_sdk = [_use("nope")])), 'flutter.use_sdk(name = "nope") names no declared Flutter SDK')
     return unittest.end(env)
 
 def _the_choice_is_checked_test_impl(ctx):
@@ -454,6 +488,7 @@ _t7_test = unittest.make(_requests_are_checked_against_the_sdk_test_impl)
 _t8_test = unittest.make(_toolchains_follow_the_choice_test_impl)
 _t9_test = unittest.make(_no_sdk_name_collides_test_impl)
 _digests_test = unittest.make(_a_release_pins_what_it_gives_test_impl)
+_another_extension_test = unittest.make(_another_extension_is_named_test_impl)
 
 def _unsupported_host_fails_the_build_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -469,4 +504,4 @@ def custom_sdks_test_suite(name):
         size = "small",
         target_under_test = "@unsupported_host_toolchains//:unsupported_host",
     )
-    small_unittest_suite(name, _t0_test, _t1_test, _t2_test, _t3_test, _t4_test, _t5_test, _t6_test, _t7_test, _t8_test, _t9_test, _minimum_test, _lacks_test, _checkout_host_test, _toolchain_names_test, _aot_runtime_test, _published_test, _three_numbers_test, _edge_urls_test, _custom_tools_test, _digests_test)
+    small_unittest_suite(name, _t0_test, _t1_test, _t2_test, _t3_test, _t4_test, _t5_test, _t6_test, _t7_test, _t8_test, _t9_test, _minimum_test, _lacks_test, _checkout_host_test, _toolchain_names_test, _aot_runtime_test, _published_test, _three_numbers_test, _edge_urls_test, _custom_tools_test, _digests_test, _another_extension_test)

@@ -33,12 +33,13 @@ when that SDK is used, so an SDK that cannot serve the build stops only the
 builds using it.
 """
 
-load("//dart/private:custom_sdks.bzl", "custom_sdks", "sdk_name_error")
+load("//dart/private:custom_sdks.bzl", "custom_sdks")
 load("//dart/private:local_sdk.bzl", "dart_checkout_cross_sdk", "dart_checkout_sdk", "dart_checkout_sdk_tools", "dart_local_cross_sdk", "dart_local_sdk")
 load("//dart/private:toolchain_selection.bzl", "named_toolchain_requests", "newest_version", "parse_version_or_none", "sdk_too_old_error", "select_toolchain_version", "servable_release")
 load("//dart/private:toolchains_repo.bzl", "CROSS_TARGETS", "DEFAULT_SDK_NAME", "PLATFORMS", "cross_pair", "cross_tool_files", "dart_bin", "dart_host_toolchains", "toolchains_repo")
 load("//dart/private:versions.bzl", "TOOL_VERSIONS")
 load("//dart/pub/private/pubspec_reader:reader.bzl", "pubspec_reader_repositories")
+load(":custom_sdks.bzl", "sdk_name_error")
 load(":repositories.bzl", "dart_checkout_source_tool", "dart_local_cross_sdk_build_file", "dart_local_sdk_build_file", "dart_release_repositories", "dart_sdk_source_tool")
 
 _DEFAULT_NAME = DEFAULT_SDK_NAME
