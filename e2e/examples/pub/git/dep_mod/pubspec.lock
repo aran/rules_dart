@@ -1,6 +1,14 @@
-# Hand-written: neither entry can be fetched, so the build passes only if the
-# root's lock decides both packages.
+# Hand-written: no entry can be fetched or built, so the build passes only if
+# the root's lock decides every package. `git_cyc_a`'s directory does not
+# exist, and the module's `pub.from_lock()` builds it from its pubspec there.
 packages:
+  git_cyc_a:
+    dependency: "direct main"
+    description:
+      path: "../nowhere/cyc_a"
+      relative: true
+    source: path
+    version: "1.0.0"
   git_root:
     dependency: "direct main"
     description:

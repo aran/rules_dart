@@ -17,8 +17,8 @@ with and what they depend on:
         cycle = dependency_cycle(
             graph,
             ctx.attr.package_name,
-            declared = root_declarations,
-            advisory = other_declarations + curated_cycles(),
+            declared = root_declarations,  # plan_cycles(...).declared
+            advisory = advisory,  # plan_cycles(...).advisory
             declare = "my_pub.cycle",
         )
         if cycle.owner != ctx.attr.package_name:
@@ -30,7 +30,8 @@ with and what they depend on:
 Packages in a cycle are built as one library only where a declaration says
 so; an undeclared cycle fails, naming the declaration to write
 (`cycle_declaration()`). The declarations are known before any package is
-fetched, so the extension checks their form (`cycle_declarations_error()`);
+fetched, so the extension checks their form, and that the root's name
+packages the build builds, with `plan_cycles()` (`pub_cycle_plan.bzl`);
 whether they are cycles is known only here.
 
 The source repositories read nothing of each other, so the planning never asks

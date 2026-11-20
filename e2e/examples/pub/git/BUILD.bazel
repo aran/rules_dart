@@ -13,8 +13,8 @@ load(":purls.bzl", "package_metadata_files")
 # runs it with the remotes reachable only through variables in the client's
 # environment (`GIT_CONFIG_COUNT`, `GIT_SSH_COMMAND`), which the fetch must see
 # and the files must not show. A dependency module's lock that lists a package
-# from pub.dev or at another commit gets the root's git package, as a root
-# `git_override` overrides a `bazel_dep`.
+# from pub.dev, at another commit or by a path it builds from gets the root's
+# git package, as a root `git_override` overrides a `bazel_dep`.
 dart_test(
     name = "git_packages_test",
     size = "small",

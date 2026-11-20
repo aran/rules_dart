@@ -44,7 +44,8 @@ def _tag(lock, name = "deps", resolve = {}, build_from_pubspec = [], ignored = {
 
 def _lock(packages, **kwargs):
     lock = kwargs.pop("lock", "//app:pubspec.lock")
-    return struct(module = None, tag = _tag(lock, **kwargs), packages = packages)
+    module = kwargs.pop("module", None)
+    return struct(module = module, tag = _tag(lock, **kwargs), packages = packages)
 
 def lock_mapping_error(lock):
     tag = lock.tag
@@ -158,8 +159,8 @@ def _resolve_agreement_test_impl(ctx):
 def _path_agreement_test_impl(ctx):
     env = unittest.begin(ctx)
     one = _lock({"m": _path("m"), "i": _path("i")}, lock = "//one:pubspec.lock", build_from_pubspec = ["m", "i"])
-    two = _lock({"m": _path("../elsewhere/m"), "i": _path("i"), "d": _path("d")}, lock = "//two:pubspec.lock", build_from_pubspec = ["m"], ignored = {"i": "unused", "d": "declared"})
-    r = _lock({"m": _path("m")}, lock = "//r:pubspec.lock", resolve = {"m": "//m"})
+    two = _lock({"m": _path("../elsewhere/m"), "i": _path("i"), "d": _path("d")}, lock = "//two:pubspec.lock", build_from_pubspec = ["m"], ignored = {"i": "unused", "d": "declared"}, module = struct(name = "dep", is_root = False))
+    r = _lock({"m": _path("m")}, lock = "//r:pubspec.lock", resolve = {"m": "//m"}, module = struct(name = "app", is_root = True))
 
     agreed = path_packages(None, [one], {}, {})
     asserts.equals(env, [], agreed.errors)
@@ -174,8 +175,13 @@ def _path_agreement_test_impl(ctx):
         "  - @@//one/m (by the lock @@//one:pubspec.lock)",
         "  - @@//elsewhere/m (by the lock @@//two:pubspec.lock)",
     )
-    _contains(env, "\n".join(refused.errors), "Package \"i\" is built from its pubspec by the `pub.from_lock()` for @@//one:pubspec.lock and ignored by the one for @@//two:pubspec.lock")
-    _contains(env, "\n".join(refused.errors), "Package \"m\" is mapped by `resolve` in the `pub.from_lock()` for @@//r:pubspec.lock")
+    _contains(env, "\n".join(refused.errors), "Package \"i\" is built from its pubspec by the `pub.from_lock()` for @@//one:pubspec.lock and ignored by the one for @@//two:pubspec.lock (module `dep`).")
+    _contains(
+        env,
+        "\n".join(refused.errors),
+        "Package \"m\" is mapped by `resolve` in the `pub.from_lock()` for @@//r:pubspec.lock (the root module) and named by `build_from_pubspec` or `ignored` in the one for @@//one:pubspec.lock and @@//two:pubspec.lock (module `dep`).",
+        "list the package in the root's own lock from git or a path",
+    )
     return unittest.end(env)
 
 def _git_entry_pinned_test_impl(ctx):

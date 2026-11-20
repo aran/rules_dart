@@ -1,15 +1,12 @@
 """Module extension for declaring pub.dev package dependencies."""
 
-load("//dart/ext:registry.bzl", "curated_code_assets", "curated_cycles")
-load("//dart/pub:pub_graph.bzl", "cycle_declaration", "cycle_declarations_error")
-load("//dart/pub:pub_lock_package.bzl", "pub_archive_files", "pub_files_label", "pub_git_files", "pub_lock_disagreement_errors", "pub_lock_entry", "pub_lock_mapping_error", "pub_lock_package", "pub_lock_path_package", "pub_lock_resolved_pubspec")
-load("//dart/pub:pub_versions.bzl", "CHECK_LEVELS", "pub_version_request", "select_pub_version")
+load("//dart/ext:registry.bzl", "curated_code_assets")
+load("//dart/pub:pub_cycle_plan.bzl", "module_cycles", "plan_cycles")
+load("//dart/pub:pub_lock_package.bzl", "plan_pub_locks", "pub_archive_files", "pub_files_label", "pub_git_files", "pub_lock_package", "pub_lock_path_package", "pub_lock_resolved_pubspec", "root_only_settings")
+load("//dart/pub:pub_versions.bzl", "CHECK_LEVELS")
 load("//dart/pub:yaml_parser.bzl", "parse_pubspec_lock")
-load("//dart/pub/private:pub_archive.bzl", "pub_archive_sha256_error")
-load("//dart/pub/private:pub_lock_checks.bzl", "path_packages", "published_declaration_errors", "published_here_targets", "resolved_packages", "resolved_pubspecs")
 load("//dart/pub/private:pub_lock_hub.bzl", "pub_lock_hub")
 load("//dart/pub/private:pub_lock_library.bzl", "files_repo", "index_label", "index_repo", "library_repo", "pub_lock_ignored", "pub_lock_index", "pub_lock_library", "pub_lock_resolved", "source_label", "source_repo")
-load("//dart/pub/private:pub_settings.bzl", "root_only_settings")
 
 _SPOKE_PREFIX = "dart_pub"
 
@@ -155,193 +152,11 @@ _settings = tag_class(
           "hosted package's version, each module's `pub.package()` and each lock entry " +
           "alike, is a request, and the highest is built, as Bazel's minimal version " +
           "selection does for modules. Two requests of one version must pin one digest. " +
+          "The requests are this extension's: rules_flutter's `flutter_pub` chooses among " +
+          "its own, so a package both fetch at different versions is two copies, and a " +
+          "program reaching both fails, naming them. " +
           "Only the root module may use this tag, at most once.",
 )
-
-def _where_lock(module, lock):
-    where = "the lock `//%s:%s`" % (lock.package, lock.name)
-    if not module.is_root:
-        where += " in module `%s`" % module.name
-    return where
-
-def _where_declaration(module):
-    if module.is_root:
-        return "`pub.package()` in the root module"
-    return "`pub.package()` in module `%s`" % module.name
-
-def _root_unversioned(locks):
-    """The packages the root's locks list from a source with no version order.
-
-    Such a package (git, sdk, path) is what the root's lock says for the whole
-    build, over every other module's statement of it, lock entry or
-    `pub.package()`, as a root `git_override` is over a `bazel_dep`: there is
-    no order to pick the highest by.
-
-    Args:
-      locks: Every lock, as `_pub_impl` parses them.
-
-    Returns:
-      Package name -> its `source` in the root's lock.
-    """
-    root_unversioned = {}
-    for lock in locks:
-        if lock.module.is_root:
-            for name, info in lock.packages.items():
-                if info.get("source") != "hosted":
-                    root_unversioned[name] = info.get("source")
-    return root_unversioned
-
-def _declarations(ctx, root_unversioned):
-    """Collects every module's `pub.package()` declarations that request a version.
-
-    A package the root's lock lists from a source with no version order, and
-    the root does not declare, is what that lock says: another module's
-    declaration of it then names the root's choice.
-
-    Args:
-      ctx: The module extension context.
-      root_unversioned: `_root_unversioned`'s result.
-
-    Returns:
-      `struct(declared, overridden)`: package name -> the declarations that
-      request it, each `struct(module, tag)`, in module order; and package
-      name -> the modules whose declarations the root's lock supplies instead.
-    """
-    declarations = {}
-    for mod in ctx.modules:
-        for pkg in mod.tags.package:
-            declarations.setdefault(pkg.name, []).append(struct(module = mod, tag = pkg))
-    declared = {}
-    overridden = {}
-    for name, decls in declarations.items():
-        if name in root_unversioned and not any([d.module.is_root for d in decls]):
-            overridden[name] = [d.module.name for d in decls]
-        else:
-            declared[name] = decls
-    return struct(declared = declared, overridden = overridden)
-
-def _select_versions(name, decls, entries, check):
-    """Picks a hosted package's version from its declarations and lock entries.
-
-    Each request carries its own registry: a declaration's is pub.dev, and a
-    lock entry's is the one it names, so two that disagree are refused.
-
-    Args:
-      name: The package.
-      decls: Its `pub.package()` declarations, as `_declarations` gives them.
-      entries: Its hosted lock entries.
-      check: The root's `check_direct_dependencies`.
-
-    Returns:
-      `struct(version, sha256, url, declared, warnings, error)`: the winning
-      request's version, digest and registry, whether a declaration states it
-      (its repository is then named for the package), and the messages.
-    """
-    requests = [
-        pub_version_request(
-            version = d.tag.version,
-            sha256 = d.tag.sha256,
-            url = "https://pub.dev",
-            is_root = d.module.is_root,
-            where = _where_declaration(d.module),
-        )
-        for d in decls
-    ] + [
-        pub_version_request(
-            version = e.version,
-            sha256 = e.sha256,
-            url = e.url,
-            is_root = e.is_root,
-            where = e.where,
-            upgrade = e.upgrade,
-            refresh = e.refresh,
-        )
-        for e in entries
-    ]
-    selection = select_pub_version(name, requests, check)
-    if selection.error:
-        return struct(error = selection.error, warnings = [])
-    winner = selection.request
-    warnings = [selection.warning] if selection.warning else []
-    return struct(
-        version = winner.version,
-        sha256 = winner.sha256,
-        url = winner.url,
-        declared = any([d.tag.version == winner.version for d in decls]),
-        warnings = warnings,
-        error = None,
-    )
-
-def _cycles(ctx, fetched, resolved_targets, ignored):
-    """Collects the `pub.cycle()` declarations every library repository plans against.
-
-    Fails where a module's declarations are malformed, or where the root's
-    name a package this extension does not fetch: neither can be a cycle,
-    whatever the versions.
-
-    Args:
-      ctx: The module extension context.
-      fetched: Every package with a source repository, with its version.
-      resolved_targets: The packages `resolve` maps to a workspace target.
-      ignored: The `path` packages `ignored` names.
-
-    Returns:
-      `struct(declared, advisory)`: the root module's declarations, each sorted,
-      and every other one (other modules', and rules_dart's curated ones) whose
-      packages are all fetched, each sorted and stated once.
-    """
-    declared = []
-    advisory = {}
-    for mod in ctx.modules:
-        groups = [sorted(tag.packages) for tag in mod.tags.cycle]
-        where = "the root module" if mod.is_root else "module `%s`" % mod.name
-        error = cycle_declarations_error(groups, where, "pub.cycle")
-        if error:
-            fail(error)
-        if not mod.is_root:
-            for group in groups:
-                advisory[" ".join(group)] = group
-            continue
-        for group in groups:
-            problems = []
-            for name in group:
-                if name in fetched:
-                    continue
-                if name in resolved_targets:
-                    why = "maps to %s with `resolve`, so a target of yours builds it" % resolved_targets[name].target
-                elif name in ignored:
-                    why = "names in `ignored`"
-                else:
-                    why = "neither lists in a lock as a package it fetches nor declares with `pub.package()`"
-                problems.append("  - `%s`, which the build %s" % (name, why))
-            if problems:
-                fail(("%s, in the root module, names packages this build does not fetch, so " +
-                      "they are in no cycle it builds:\n%s\nRemove each from the declaration, or remove the declaration.") % (
-                    cycle_declaration(group, "pub.cycle"),
-                    "\n".join(problems),
-                ))
-            declared.append(group)
-    for group in curated_cycles():
-        advisory[" ".join(group)] = group
-    return struct(
-        declared = declared,
-        advisory = [
-            advisory[key]
-            for key in sorted(advisory)
-            if all([name in fetched for name in advisory[key]])
-        ],
-    )
-
-def _mapping_error(lock):
-    tag = lock.tag
-    return pub_lock_mapping_error(
-        'pub.from_lock(name = "%s", lock = "%s")' % (tag.name, tag.lock),
-        tag.lock,
-        lock.packages,
-        resolve = tag.resolve,
-        build_from_pubspec = tag.build_from_pubspec,
-        ignored = tag.ignored,
-    )
 
 def _pub_impl(ctx):
     # The root's settings, and the packages whose hooks it declared
@@ -357,208 +172,62 @@ def _pub_impl(ctx):
     # against that split, and fails a dev-only root that reports non-dev repos.
     root_repos = {}
 
-    # Every lock, parsed once, in module order.
+    # Every lock, parsed once, and every declaration, in module order.
     locks = []
+    declarations = []
     for mod in ctx.modules:
         for lock_tag in mod.tags.from_lock:
             lock = parse_pubspec_lock(ctx.read(lock_tag.lock), lock_tag.lock)
             locks.append(struct(module = mod, tag = lock_tag, packages = lock.packages))
-
-    # Every module's `pub.package()` requests, and the ones the root's lock
-    # supplies instead.
-    root_unversioned = _root_unversioned(locks)
-    declarations = _declarations(ctx, root_unversioned)
-    declared = declarations.declared
-    for mod in ctx.modules:
-        if mod.is_root:
-            for pkg in mod.tags.package:
+            if mod.is_root:
+                root_repos[lock_tag.name] = root_repos.get(lock_tag.name, True) and ctx.is_dev_dependency(lock_tag)
+        for pkg in mod.tags.package:
+            declarations.append(struct(module = mod, tag = pkg))
+            if mod.is_root:
                 root_repos[pkg.name] = root_repos.get(pkg.name, True) and ctx.is_dev_dependency(pkg)
 
-    # Every refusal of a phase is collected and reported in one failure. A
-    # phase ends where the next needs what the refusals reject.
-    errors = []
+    plan = plan_pub_locks(locks, declarations, check = settings.check, ctx = ctx)
+    for warning in plan.warnings:
+        # buildifier: disable=print
+        print(warning)
+    if plan.errors:
+        fail("\n\n".join(plan.errors))
 
-    # A declaration's digest needs nothing else read, so it is reported with
-    # whichever phase fails first. A refused one requests nothing.
-    pinned = {}
-    for name, decls in declared.items():
-        for d in decls:
-            error = pub_archive_sha256_error(d.tag.name, d.tag.version, d.tag.sha256, "pub.package()")
-            if error:
-                errors.append(error)
-            else:
-                pinned.setdefault(name, []).append(d)
+    cycles = plan_cycles([module_cycles(mod) for mod in ctx.modules], plan.fetched, plan.not_built)
+    if cycles.error:
+        fail(cycles.error)
 
-    # A declaration of a package rules_dart publishes would not be honoured.
-    where_declared = {}
-    for mod in ctx.modules:
-        for pkg in mod.tags.package:
-            where_declared.setdefault(pkg.name, []).append("the root module" if mod.is_root else "module `%s`" % mod.name)
-    errors.extend(published_declaration_errors(where_declared))
+    # A package whose winning request is a `pub.package()` is a source and a
+    # library repository, as a locked one is, so it is planned with the others
+    # and can be in a cycle with them. Its library repository is named for it.
+    explicit = {name: pkg for name, pkg in plan.hosted.items() if pkg.declared}
+    pub_lock_index(
+        name = index_repo(_SPOKE_PREFIX),
+        versions = plan.fetched,
+        sources = {name: source_label(_SPOKE_PREFIX, name) for name in plan.fetched.keys() + plan.served.keys()},
+        explicit_packages = sorted(explicit.keys()),
+        # An ignored package's library repository is where its dependents
+        # look, as for a mapped one.
+        resolved_packages = sorted(plan.resolved.keys() + plan.ignored.keys()),
+        unsupplied = {name: u.why for name, u in plan.unsupplied.items()},
+        cycles = [" ".join(c) for c in cycles.declared],
+        advisory_cycles = [" ".join(c) for c in cycles.advisory],
+        served = {name: str(pkg.target) for name, pkg in plan.served.items()},
+    )
 
-    # Each lock's own `resolve`, `build_from_pubspec` and `ignored`. Until
-    # they are right, what serves a lock's packages is unknown.
-    mapping_errors = [e for e in [_mapping_error(lock) for lock in locks] if e]
-    if mapping_errors:
-        fail("\n\n".join(errors + mapping_errors))
+    def library(name):
+        if name in explicit:
+            return name
+        return library_repo(_SPOKE_PREFIX, name)
 
-    # Packages a target serves, by `resolve` or because rules_dart publishes
-    # them, and the `path` packages built from their pubspec or ignored. A
-    # package they disagree on is still served by one of them, so nothing below
-    # fetches it.
-    mapped = resolved_packages(locks, declared)
-    resolved_targets = published_here_targets(locks, mapped.targets)
-    paths = path_packages(ctx, locks, declared, resolved_targets)
-
-    # The mapped packages whose pubspec planning reads, to find a cycle
-    # between one and pub packages, which no declaration can build.
-    readable = resolved_pubspecs(locks, resolved_targets)
-    errors.extend(mapped.errors + paths.errors)
-
-    # Every hosted lock entry, per package: each is a version request.
-    registry = {}
-
-    # Which packages belong to each hub, as a set per hub (for per-hub alias
-    # creation). A set, not a list, because a hub name is shared by every
-    # `from_lock` that states it — including ones in *different modules*, which
-    # cannot coordinate their naming and routinely land on the same obvious
-    # name. Such a hub holds the union of those locks, and a package both locks
-    # name must still be aliased once: two `alias` rules of one name make the
-    # generated BUILD file fail to load, which Bazel reports as the *next*
-    # package being undeclared, naming neither the duplicate nor the two locks.
-    hub_packages = {}
-
-    # Git packages, each with the one commit every lock that lists it pins.
-    git_registry = {}
-
-    # What each lock that counts says of a package, to compare across them.
-    lock_entries = {name: list(entries) for name, entries in paths.entries.items()}
-
-    # Packages a lock lists that no repository is fetched for (SDK sources and
-    # those pub does not know, unless mapped), with how the first such lock
-    # lists each.
-    non_hosted = {}
-
-    for lock in locks:
-        mod = lock.module
-        lock_tag = lock.tag
-        hub_name = lock_tag.name
-        if mod.is_root:
-            root_repos[hub_name] = root_repos.get(hub_name, True) and ctx.is_dev_dependency(lock_tag)
-
-        hub_packages.setdefault(hub_name, {})
-
-        # Hosted and git packages are fetched, and path packages are mapped.
-        # sdk packages are reported once per lock file: Flutter locks list
-        # many, so a per-package print would drown the useful signal.
-        skipped_sdk = []
-
-        for name, info in lock.packages.items():
-            # One `resolve` maps is that target, however the lock lists it.
-            if name in resolved_targets or name in paths.ignored:
-                hub_packages[hub_name][name] = True
-                continue
-
-            # One built from its pubspec is that directory, so a lock fetching
-            # it from elsewhere disagrees, and is read only to say so.
-            source = info["source"]
-            built = name in paths.built
-            if built:
-                hub_packages[hub_name][name] = True
-                if source not in ("git", "hosted"):
-                    continue
-
-            # A `pub.package()` supplies a package the lock lists from a source
-            # with no version to compare (git, sdk); a hosted entry is one more
-            # request for it.
-            if name in declared and source != "hosted":
-                hub_packages[hub_name][name] = True
-                continue
-
-            # Another module's entry for a package the root's lock lists from
-            # a source with no version order is the root's entry: a git
-            # package is the root's commit, and an sdk one is not fetched.
-            if not mod.is_root and name in root_unversioned and name not in declared:
-                if root_unversioned[name] == "git":
-                    hub_packages[hub_name][name] = True
-                continue
-            if source not in ("git", "hosted"):
-                if source == "sdk":
-                    skipped_sdk.append(name)
-                non_hosted.setdefault(name, "a `%s` package in %s" % (source, lock_tag.lock))
-                continue
-
-            hub_packages[hub_name][name] = True
-            read = pub_lock_entry(name, info, lock_tag.lock)
-            errors.extend(read.errors)
-            entry = read.entry
-            if not entry:
-                continue
-            lock_entries.setdefault(name, []).append(entry)
-            if built:
-                continue
-            if source == "git":
-                git_registry.setdefault(name, entry)
-                continue
-            registry.setdefault(name, []).append(struct(
-                version = entry.version,
-                sha256 = entry.sha256,
-                url = entry.url,
-                is_root = mod.is_root,
-                where = _where_lock(mod, lock_tag.lock),
-                upgrade = entry.upgrade,
-                refresh = entry.refresh,
-            ))
-
-        if skipped_sdk:
-            # buildifier: disable=print
-            print(
-                ("pub.from_lock(%s): %s lists packages from the Dart/Flutter SDK, which pub " +
-                 "does not fetch; no repository is created for them, so `package:` imports " +
-                 "of these packages will fail to resolve unless they are provided another " +
-                 "way (`resolve`):\n  %s") % (
-                    hub_name,
-                    lock_tag.lock,
-                    ", ".join(sorted(skipped_sdk)),
-                ),
-            )
-
-    for name in sorted(lock_entries):
-        errors.extend(pub_lock_disagreement_errors(name, lock_entries[name]))
-
-    # One version per hosted package: the highest request, a `pub.package()`
-    # in any module or a lock entry, wins.
-    explicit = {}  # name -> the winning declaration's version and digest
-    resolved = {}  # name -> the winning lock entry's version, digest and registry
-    for name in sorted(declared.keys() + [n for n in registry if n not in declared]):
-        entries = registry.get(name, [])
-        if name in resolved_targets or (not entries and name not in pinned):
-            continue
-        selection = _select_versions(
-            name,
-            pinned.get(name, []),
-            entries,
-            settings.check,
+    def member(name, version):
+        return dict(
+            name = source_repo(_SPOKE_PREFIX, name),
+            code_assets = curated_code_assets(name, version),
+            ignore_hook = name in ignore_hooks,
         )
-        if selection.error:
-            errors.append(selection.error)
-            continue
-        for warning in selection.warnings:
-            # buildifier: disable=print
-            print(warning)
-        pkg = struct(version = selection.version, sha256 = selection.sha256, url = selection.url)
-        if selection.declared:
-            explicit[name] = pkg
-        else:
-            resolved[name] = pkg
-    if errors:
-        fail("\n\n".join(errors))
 
-    # A package declared with `pub.package()` whose winning request is a
-    # declaration is a source and a library repository, as a locked one is,
-    # so it is planned with the others and can be in a cycle with them. Its
-    # library repository is named for it.
-    for name, pkg in explicit.items():
+    for name, pkg in plan.hosted.items():
         pub_archive_files(
             name = files_repo(_SPOKE_PREFIX, name),
             package_name = name,
@@ -566,113 +235,44 @@ def _pub_impl(ctx):
             sha256 = pkg.sha256,
             base_url = pkg.url,
         )
-        pub_lock_package(
-            name = source_repo(_SPOKE_PREFIX, name),
-            files = pub_files_label(files_repo(_SPOKE_PREFIX, name)),
-            code_assets = curated_code_assets(name, pkg.version),
-            ignore_hook = name in ignore_hooks,
-        )
-        pub_lock_library(
-            name = name,
-            package_name = name,
-            index = index_label(_SPOKE_PREFIX),
-            spoke_prefix = _SPOKE_PREFIX,
-        )
-
-    # Create a source repository and a library repository per package.
-    explicit_names = sorted(explicit.keys())
-    fetched = {name: pkg.version for name, pkg in resolved.items()}
-    fetched.update({name: pkg.version for name, pkg in git_registry.items()})
-    fetched.update({name: pkg.version for name, pkg in paths.built.items()})
-    fetched.update({name: pkg.version for name, pkg in explicit.items()})
-    cycles = _cycles(ctx, fetched, resolved_targets, paths.ignored)
-    unsupplied = {
-        name: why
-        for name, why in non_hosted.items()
-        if name not in fetched and name not in resolved_targets and name not in paths.ignored
-    }
-    pub_lock_index(
-        name = index_repo(_SPOKE_PREFIX),
-        versions = fetched,
-        sources = {name: source_label(_SPOKE_PREFIX, name) for name in fetched.keys() + readable.keys()},
-        explicit_packages = explicit_names,
-        # An ignored package's library repository is where its dependents
-        # look, as for a mapped one.
-        resolved_packages = sorted(resolved_targets.keys() + paths.ignored.keys()),
-        unsupplied = unsupplied,
-        cycles = [" ".join(c) for c in cycles.declared],
-        advisory_cycles = [" ".join(c) for c in cycles.advisory],
-        served = {name: str(pkg.target) for name, pkg in readable.items()},
-    )
-    for name, pkg in git_registry.items():
+        pub_lock_package(files = pub_files_label(files_repo(_SPOKE_PREFIX, name)), **member(name, pkg.version))
+    for name, pkg in plan.git.items():
+        entry = pkg.entry
         pub_git_files(
             name = files_repo(_SPOKE_PREFIX, name),
             package_name = name,
-            version = pkg.version,
-            url = pkg.url,
-            resolved_ref = pkg.resolved_ref,
-            path = pkg.path,
-            lock = pkg.lock,
+            version = entry.version,
+            url = entry.url,
+            resolved_ref = entry.resolved_ref,
+            path = entry.path,
+            lock = entry.lock,
         )
-        pub_lock_package(
-            name = source_repo(_SPOKE_PREFIX, name),
-            files = pub_files_label(files_repo(_SPOKE_PREFIX, name)),
-            code_assets = curated_code_assets(name, pkg.version),
-            ignore_hook = name in ignore_hooks,
-        )
-        pub_lock_library(
-            name = library_repo(_SPOKE_PREFIX, name),
-            package_name = name,
-            index = index_label(_SPOKE_PREFIX),
-            spoke_prefix = _SPOKE_PREFIX,
-        )
-    for name, pkg in resolved.items():
-        pub_archive_files(
-            name = files_repo(_SPOKE_PREFIX, name),
-            package_name = name,
-            version = pkg.version,
-            sha256 = pkg.sha256,
-            base_url = pkg.url,
-        )
-        pub_lock_package(
-            name = source_repo(_SPOKE_PREFIX, name),
-            files = pub_files_label(files_repo(_SPOKE_PREFIX, name)),
-            code_assets = curated_code_assets(name, pkg.version),
-            ignore_hook = name in ignore_hooks,
-        )
-        pub_lock_library(
-            name = library_repo(_SPOKE_PREFIX, name),
-            package_name = name,
-            index = index_label(_SPOKE_PREFIX),
-            spoke_prefix = _SPOKE_PREFIX,
-        )
-
-    for name, pkg in paths.built.items():
+        pub_lock_package(files = pub_files_label(files_repo(_SPOKE_PREFIX, name)), **member(name, entry.version))
+    for name, pkg in plan.built.items():
+        entry = pkg.entry
         pub_lock_path_package(
-            name = source_repo(_SPOKE_PREFIX, name),
             package_name = name,
-            version = pkg.version,
-            lock = pkg.lock_file,
-            path = pkg.path,
-            code_assets = curated_code_assets(name, pkg.version),
-            ignore_hook = name in ignore_hooks,
+            version = entry.version,
+            lock = entry.lock_file,
+            path = entry.path,
+            **member(name, entry.version)
         )
+    for name in plan.fetched:
         pub_lock_library(
-            name = library_repo(_SPOKE_PREFIX, name),
+            name = library(name),
             package_name = name,
             index = index_label(_SPOKE_PREFIX),
             spoke_prefix = _SPOKE_PREFIX,
         )
 
-    for name, pkg in paths.ignored.items():
+    for name, pkg in plan.ignored.items():
         pub_lock_ignored(
             name = library_repo(_SPOKE_PREFIX, name),
             package_name = name,
             lock = pkg.lock_label,
             reason = pkg.reason,
         )
-
-    for name, pkg in readable.items():
+    for name, pkg in plan.served.items():
         pub_lock_resolved_pubspec(
             name = source_repo(_SPOKE_PREFIX, name),
             package_name = name,
@@ -680,7 +280,7 @@ def _pub_impl(ctx):
             lock = pkg.lock,
             path = pkg.path,
         )
-    for name, resolved in resolved_targets.items():
+    for name, resolved in plan.resolved.items():
         pub_lock_resolved(
             name = library_repo(_SPOKE_PREFIX, name),
             package_name = name,
@@ -688,44 +288,24 @@ def _pub_impl(ctx):
         )
 
     def library_label(name):
-        if name in explicit:
-            return "@{name}//:{name}".format(name = name)
-        return "@{repo}//:{name}".format(repo = library_repo(_SPOKE_PREFIX, name), name = name)
+        return "@{repo}//:{name}".format(repo = library(name), name = name)
 
-    # A package the root's lock supplies over another module's declaration
-    # keeps its repository name for that module's `use_repo`.
-    for name, modules in declarations.overridden.items():
-        if name not in fetched and name not in resolved_targets:
-            fail(
-                ("Package \"%s\" is declared with `pub.package()` by %s, and the root " +
-                 "module's lock lists it as %s, which `pub.from_lock()` does not fetch. " +
-                 "The root's choice wins, so the root must supply it: declare it with " +
-                 "`pub.package()` in the root module.") % (
-                    name,
-                    ", ".join(["module `%s`" % m for m in modules]),
-                    unsupplied.get(name, "a package no lock supplies"),
-                ),
-            )
-        pub_lock_hub(
-            name = name,
-            packages = {name: library_label(name)},
-        )
-
-    # So does a declared package whose winning request is a lock entry.
-    for name in declared:
+    # A declared package whose library repository is not named for it, because
+    # a lock entry wins its version or the root's lock supplies it, keeps a
+    # repository of its name for its module's `use_repo`.
+    for name in plan.declared:
         if name not in explicit:
             pub_lock_hub(
                 name = name,
                 packages = {name: library_label(name)},
             )
 
-    # Create per-from_lock hub repos
-    for hub_name, packages in hub_packages.items():
+    for hub_name, packages in plan.hubs.items():
         pub_lock_hub(
             name = hub_name,
             packages = {name: library_label(name) for name in packages},
-            versions = {name: fetched[name] for name in packages if name in fetched},
-            sources = {name: source_label(_SPOKE_PREFIX, name) for name in packages if name in fetched},
+            versions = {name: plan.fetched[name] for name in packages if name in plan.fetched},
+            sources = {name: source_label(_SPOKE_PREFIX, name) for name in packages if name in plan.fetched},
         )
 
     # The repositories are fixed by the tags and the locks read above: a

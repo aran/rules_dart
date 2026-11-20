@@ -22,9 +22,9 @@ visibility("//dart/...")
 _PUBLISHED_HERE = {"runfiles": Label("//dart/runfiles")}
 
 # What runs pub for this extension's users.
-_RUNNER = "@rules_dart//dart/pub"
+PUB_RUNNER = "@rules_dart//dart/pub"
 
-def pub_command(subcommand, lock, packages = [], runner = _RUNNER):
+def pub_command(subcommand, lock, packages = [], runner = PUB_RUNNER):
     """The command that runs pub `subcommand` on the package that holds `lock`.
 
     `@rules_dart//dart/pub` needs only the `dart` toolchain, so it runs while
@@ -137,22 +137,25 @@ def pub_lock_mapping_error(call, lock, packages, resolve = {}, build_from_pubspe
         return None
     return "%s:\n%s" % (call, "\n".join(problems))
 
-def resolved_packages(locks, declared):
+def resolved_packages(locks, declared, extension = "pub"):
     """Decides which locked packages a workspace target serves, from `resolve`.
 
     A mapped package is one target for the whole build, as every package is
     one repository, so two calls mapping it to different targets are refused,
-    as is one mapping a package `pub.package()` also declares. Call it once
-    every lock's `lock_mapping_error` is None.
+    as is one mapping a package a declaration also states. Call it once
+    every lock's `pub_lock_mapping_error` is None.
 
     Args:
-        locks: Every lock, as the extension parses them.
-        declared: The packages a `pub.package()` requests.
+        locks: Every lock that counts, as `plan_pub_locks` reads them.
+        declared: The packages a `package` tag requests.
+        extension: The extension's name as a user writes it, for messages.
 
     Returns:
         `struct(targets, errors)`: package name -> `struct(target,
         lock_label)`, the first mapping of each; and the messages.
     """
+    package = extension + ".package"
+    from_lock = extension + ".from_lock"
     targets = {}
     errors = []
     for lock in locks:
@@ -160,27 +163,29 @@ def resolved_packages(locks, declared):
         for name, target in tag.resolve.items():
             if name in declared:
                 errors.append(
-                    ("Package \"%s\" is declared with `pub.package()` and mapped to %s by " +
-                     "the `resolve` of the `pub.from_lock()` for %s. Each package is one " +
-                     "repository or one target; keep one of the two.") % (name, target, tag.lock),
+                    ("Package \"%s\" is declared with `%s()` and mapped to %s by " +
+                     "the `resolve` of the `%s()` for %s. Each package is one " +
+                     "repository or one target; keep one of the two.") % (name, package, target, from_lock, tag.lock),
                 )
             first = targets.setdefault(name, struct(target = target, lock_label = str(tag.lock)))
             if first.target != target:
                 errors.append(
                     ("Package \"%s\" is mapped to different targets:\n" +
-                     "  - %s (by the `resolve` of the `pub.from_lock()` for %s)\n" +
-                     "  - %s (by the `resolve` of the `pub.from_lock()` for %s)\n" +
-                     "rules_dart builds one copy of each package; map it to one target.") % (
+                     "  - %s (by the `resolve` of the `%s()` for %s)\n" +
+                     "  - %s (by the `resolve` of the `%s()` for %s)\n" +
+                     "A build holds one copy of each package; map it to one target.") % (
                         name,
                         first.target,
+                        from_lock,
                         first.lock_label,
                         target,
+                        from_lock,
                         tag.lock,
                     ),
                 )
     return struct(targets = targets, errors = errors)
 
-def published_declaration_errors(declared, published = _PUBLISHED_HERE):
+def published_declaration_errors(declared, published = _PUBLISHED_HERE, extension = "pub"):
     """Why a `pub.package()` of a package rules_dart publishes cannot stand.
 
     It states a version and a digest, and the build would serve the target that
@@ -191,14 +196,16 @@ def published_declaration_errors(declared, published = _PUBLISHED_HERE):
         declared: Package name -> where each `pub.package()` of it is, for the
             message.
         published: Package name -> the target publishing it.
+        extension: The extension's name as a user writes it, for messages.
 
     Returns:
         The messages, one per such package.
     """
     return [
-        ("`pub.package(name = \"%s\")` (in %s) names a package rules_dart publishes. A build " +
+        ("`%s.package(name = \"%s\")` (in %s) names a package rules_dart publishes. A build " +
          "holds the copy that came with the rules, @rules_dart//%s, so the version and sha256 " +
          "would not be used. Remove the declaration and depend on that target.") % (
+            extension,
             name,
             ", ".join(declared[name]),
             published[name].package,
@@ -300,23 +307,45 @@ def resolved_pubspecs(locks, resolved_targets):
             )
     return found
 
-def path_packages(ctx, locks, declared, resolved_targets):
+_ROOT_DECIDES = ("A dependency module's lock can be settled only by the root module: list the " +
+                 "package in the root's own lock from git or a path (a `dependency_overrides` " +
+                 "entry, say), and the root's lock decides it for every module.")
+
+def _lock_and_owner(label, owners):
+    """`label`, with the module whose lock it is when that is known."""
+    module = owners.get(label)
+    if not module:
+        return label
+    return "%s (%s)" % (label, "the root module" if module.is_root else "module `%s`" % module.name)
+
+def path_packages(ctx, locks, declared, resolved_targets, extension = "pub", supplied = {}):
     """Collects the `path` packages each lock builds from its pubspec or ignores.
 
-    Call it once every lock's `lock_mapping_error` is None: it reads each
+    Call it once every lock's `pub_lock_mapping_error` is None: it reads each
     named package as the lock's `path` entry.
 
     Args:
         ctx: The `module_ctx`, which finds where each directory is.
-        locks: Every lock, as the extension parses them.
-        declared: The packages a `pub.package()` requests.
+        locks: Every lock that counts, as `plan_pub_locks` reads them.
+        declared: The packages a `package` tag requests.
         resolved_targets: `resolved_packages`'s targets.
+        extension: The extension's name as a user writes it, for messages.
+        supplied: The packages the extension supplies itself, each with
+            `by`, what supplies it, and `lock_label`, as `plan_pub_locks`
+            gives them.
 
     Returns:
         `struct(built, entries, ignored, errors)`: package name -> its first
         `pub_lock_entry`, package name -> every such entry, package name ->
         `struct(reason, lock_label)`, and the messages.
     """
+    package = extension + ".package"
+    from_lock = extension + ".from_lock"
+    owners = {str(lock.tag.lock): lock.module for lock in locks if lock.module}
+
+    def by(labels):
+        return " and ".join([_lock_and_owner(label, owners) for label in labels.split(", ")])
+
     built = {}
     entries = {}
     ignored = {}
@@ -325,9 +354,9 @@ def path_packages(ctx, locks, declared, resolved_targets):
         tag = lock.tag
         for name in tag.build_from_pubspec + tag.ignored.keys():
             if name in declared:
-                errors.append(("Package \"%s\" is declared with `pub.package()` and named by the " +
-                               "`pub.from_lock()` for %s. Each package is one repository; keep one of the " +
-                               "two.") % (name, tag.lock))
+                errors.append(("Package \"%s\" is declared with `%s()` and named by the " +
+                               "`%s()` for %s. Each package is one repository; keep one of the " +
+                               "two.") % (name, package, from_lock, tag.lock))
         for name in tag.build_from_pubspec:
             read = pub_lock_entry(name, lock.packages[name], tag.lock, ctx = ctx)
             errors.extend(read.errors)
@@ -340,15 +369,85 @@ def path_packages(ctx, locks, declared, resolved_targets):
                 ignored[name] = struct(reason = first.reason + "; " + reason, lock_label = first.lock_label + ", " + str(tag.lock))
     for name in built:
         if name in ignored:
-            errors.append(("Package \"%s\" is built from its pubspec by the `pub.from_lock()` for %s and " +
-                           "ignored by the one for %s. rules_dart builds one copy of each package; " +
-                           "build it or ignore it everywhere.") % (name, built[name].lock_label, ignored[name].lock_label))
-    for name in built.keys() + ignored.keys():
+            errors.append(("Package \"%s\" is built from its pubspec by the `%s()` for %s and " +
+                           "ignored by the one for %s. A build holds one copy of each package; " +
+                           "build it or ignore it everywhere. %s") % (name, from_lock, by(built[name].lock_label), by(ignored[name].lock_label), _ROOT_DECIDES))
+
+    # Ignoring a package drops it from the whole build, so a lock that lists
+    # it from anywhere but a path, wanting that copy, disagrees.
+    for name in sorted(ignored):
+        if name in resolved_targets or name in supplied or name in declared:
+            continue
+        listing = [
+            "%s (as a `%s` package)" % (_lock_and_owner(str(lock.tag.lock), owners), lock.packages[name].get("source", ""))
+            for lock in locks
+            if name in lock.packages and lock.packages[name].get("source") != "path"
+        ]
+        if listing:
+            errors.append(("Package \"%s\" is ignored by the `%s()` for %s and listed by %s. A build " +
+                           "holds one copy of each package, and ignoring it leaves none for the lock " +
+                           "that lists it; make the locks agree, or map it with `resolve`. %s") % (
+                name,
+                from_lock,
+                by(ignored[name].lock_label),
+                " and ".join(listing),
+                _ROOT_DECIDES,
+            ))
+    for name in sorted(built.keys() + ignored.keys()):
+        named = by(", ".join([e.lock_label for e in entries.get(name, [])] + ([ignored[name].lock_label] if name in ignored else [])))
         if name in resolved_targets:
-            errors.append(("Package \"%s\" is mapped by `resolve` in the `pub.from_lock()` for %s and " +
-                           "named by `build_from_pubspec` or `ignored` in another. rules_dart builds one " +
-                           "copy of each package; choose one.") % (name, resolved_targets[name].lock_label))
+            errors.append(("Package \"%s\" is mapped by `resolve` in the `%s()` for %s and " +
+                           "named by `build_from_pubspec` or `ignored` in the one for %s. A build holds one " +
+                           "copy of each package; choose one. %s") % (name, from_lock, by(resolved_targets[name].lock_label), named, _ROOT_DECIDES))
+        elif name in supplied:
+            errors.append(("Package \"%s\" is supplied by %s, as the lock %s lists it, and named by " +
+                           "`build_from_pubspec` or `ignored` in the `%s()` for %s. A build holds one " +
+                           "copy of each package; map it to what supplies it everywhere. %s") % (name, supplied[name].by, by(supplied[name].lock_label), from_lock, named, _ROOT_DECIDES))
     return struct(built = built, entries = entries, ignored = ignored, errors = errors)
+
+def unbuildable_and_fetched_errors(locks, unbuildable, entries):
+    """Why a package one lock lists from a source nothing builds is refused when another fetches it.
+
+    An `sdk` entry nothing supplies, or one of a source pub knows and this
+    build does not, names a copy the build cannot make. Another lock's entry
+    of the package would build in its place a copy the first lock never
+    resolved, so the locks disagree.
+
+    Args:
+        locks: The locks, each with the entries that count.
+        unbuildable: Package name to a struct with `source`, the first such
+            lock entry's source, and `locks`, a dict whose keys are the labels
+            of the locks listing it so.
+        entries: Package name to the `pub_lock_entry` entries the build would
+            fetch or build it from.
+
+    Returns:
+        The messages.
+    """
+    owners = {str(lock.tag.lock): lock.module for lock in locks if lock.module}
+    errors = []
+    for name in sorted(unbuildable):
+        fetching = entries.get(name, [])
+        if not fetching:
+            continue
+        sources = {}
+        for lock in locks:
+            if str(lock.tag.lock) in unbuildable[name].locks:
+                sources.setdefault(str(lock.tag.lock), lock.packages[name].get("source", ""))
+        listed = ["%s (as a `%s` package)" % (_lock_and_owner(label, owners), source) for label, source in sorted(sources.items())]
+        fetched = {}
+        for entry in fetching:
+            fetched.setdefault(entry.lock_label, entry.source)
+        building = ["%s (as a `%s` package)" % (_lock_and_owner(label, owners), source) for label, source in sorted(fetched.items())]
+        errors.append(("Package \"%s\" is listed by %s, a copy nothing in this build supplies, and by %s. " +
+                       "A build holds one copy of each package, and building that one leaves the first lock " +
+                       "with a copy it never resolved; make the locks agree, or map it with `resolve`. %s") % (
+            name,
+            " and ".join(listed),
+            " and ".join(building),
+            _ROOT_DECIDES,
+        ))
+    return errors
 
 def _git_entry(name, info, common):
     desc = info.get("description", {})
@@ -430,7 +529,7 @@ def _path_entry(name, info, common, ctx):
         errors = [],
     )
 
-def pub_lock_entry(name, info, lock, runner = _RUNNER, ctx = None):
+def pub_lock_entry(name, info, lock, runner = PUB_RUNNER, ctx = None):
     """Reads one package of a lock, refusing what could not be fetched from it.
 
     A hosted entry must pin its archive's sha256, and a git entry a url and a

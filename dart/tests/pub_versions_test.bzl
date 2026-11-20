@@ -239,6 +239,23 @@ def _dependency_ignore_hooks_fail_test_impl(ctx):
     _contains(env, s.error, "Module `dep` ignores the build hooks of `a`, `b`, which only the root module may do")
     return unittest.end(env)
 
+def _another_extension_settings_test_impl(ctx):
+    env = unittest.begin(ctx)
+
+    # An extension without a `package` tag, its messages in its own spelling.
+    def module(name, is_root = False, settings = [], locks = []):
+        return struct(name = name, is_root = is_root, tags = struct(settings = settings, from_lock = locks, cycle = []))
+
+    s = root_only_settings([module("root", is_root = True, locks = [struct(ignore_hooks = ["c"])])], extension = "flutter_pub")
+    asserts.equals(env, {"c": True}, s.ignore_hooks)
+    s = root_only_settings([module("root", is_root = True), module("dep", locks = [struct(ignore_hooks = ["b"])])], extension = "flutter_pub")
+    _contains(env, s.error, "Module `dep` ignores the build hooks of `b`", "Remove `ignore_hooks` from its `flutter_pub.from_lock`;")
+    asserts.true(env, "ignore_hook`" not in s.error, s.error)
+    s = root_only_settings([module("root", is_root = True), module("dep", settings = [struct(check_direct_dependencies = "off")])], extension = "flutter_pub")
+    _contains(env, s.error, "Module `dep` uses `flutter_pub.settings`")
+    return unittest.end(env)
+
+_another_extension_settings_test = unittest.make(_another_extension_settings_test_impl)
 _settings_default_to_warning_test = unittest.make(_settings_default_to_warning_test_impl)
 _root_settings_apply_test = unittest.make(_root_settings_apply_test_impl)
 _dependency_settings_fail_test = unittest.make(_dependency_settings_fail_test_impl)
@@ -334,6 +351,7 @@ def pub_versions_test_suite(name):
         _dependency_settings_fail_test,
         _two_root_settings_fail_test,
         _dependency_ignore_hooks_fail_test,
+        _another_extension_settings_test,
         _constraint_allows_as_pub_does_test,
         _constraint_and_version_errors_test,
     )

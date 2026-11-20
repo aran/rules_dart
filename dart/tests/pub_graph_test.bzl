@@ -1,6 +1,8 @@
 """Unit tests for dart/pub/pub_graph.bzl: the graph walk, cycle planning and its declarations."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+load("//dart/ext:registry.bzl", "curated_cycles")
+load("//dart/pub:pub_cycle_plan.bzl", "module_cycles", "plan_cycles")
 load("//dart/pub:pub_graph.bzl", "cycle_declaration", "cycle_declarations_error", "cycle_error", "dependency_cycle", "dependency_graph")
 load(":small_suite.bzl", "small_unittest_suite")
 
@@ -212,6 +214,43 @@ def _served_cycle_test_impl(ctx):
     asserts.true(env, "`pub.from_lock()`" not in error, error)
     return unittest.end(env)
 
+def _cycle_module(name, groups, is_root = False):
+    return module_cycles(struct(
+        name = name,
+        is_root = is_root,
+        tags = struct(cycle = [struct(packages = g) for g in groups]),
+    ))
+
+def _plan_cycles_test_impl(ctx):
+    env = unittest.begin(ctx)
+    root = _cycle_module("root", [["b", "a"]], is_root = True)
+    dep = _cycle_module("dep", [["c", "d"], ["e", "f"]])
+    built = {"a": "1", "b": "1", "c": "1", "d": "1", "e": "1"}
+
+    # The root's declarations stand; another module's apply only where all of
+    # their packages are built.
+    planned = plan_cycles([root, dep], built)
+    asserts.equals(env, None, planned.error)
+    asserts.equals(env, [["a", "b"]], planned.declared)
+    asserts.equals(env, [["c", "d"]], [c for c in planned.advisory if c not in curated_cycles()])
+
+    # A root declaration naming a package the build does not build says why.
+    unbuilt = _cycle_module("root", [["a", "x", "y"]], is_root = True)
+    planned = plan_cycles([unbuilt], built, {"x": "`resolve` maps to //x, so a target of yours builds it"})
+    _mentions(env, planned.error, [
+        'pub.cycle(packages = ["a", "x", "y"]), in the root module, names packages this build does not build',
+        "  - `x`, which `resolve` maps to //x, so a target of yours builds it",
+        "  - `y`, which no `pub.from_lock()` lock lists, so the build does not build it",
+    ])
+    asserts.true(env, "`a`" not in planned.error, planned.error)
+
+    # A malformed declaration of any module is refused, in the extension's spelling.
+    planned = plan_cycles([_cycle_module("dep", [["a"]])], built, declare = "flutter_pub.cycle", from_lock = "flutter_pub.from_lock")
+    _mentions(env, planned.error, ["declared by module `dep` are not well formed", 'flutter_pub.cycle(packages = ["a"])'])
+    planned = plan_cycles([_cycle_module("root", [["z", "a"]], is_root = True)], built, from_lock = "flutter_pub.from_lock")
+    _mentions(env, planned.error, ["no `flutter_pub.from_lock()` lock lists"])
+    return unittest.end(env)
+
 def _mentions(env, text, fragments):
     for fragment in fragments:
         asserts.true(env, fragment in text, "expected {} in:\n{}".format(repr(fragment), text))
@@ -227,6 +266,7 @@ _t7_test = unittest.make(_root_declaration_test_impl)
 _t8_test = unittest.make(_advisory_declaration_test_impl)
 _t9_test = unittest.make(_declarations_form_test_impl)
 _t10_test = unittest.make(_served_cycle_test_impl)
+_t11_test = unittest.make(_plan_cycles_test_impl)
 
 def pub_graph_test_suite(name):
-    small_unittest_suite(name, _t0_test, _t1_test, _t2_test, _t3_test, _t4_test, _t5_test, _t6_test, _t7_test, _t8_test, _t9_test, _t10_test)
+    small_unittest_suite(name, _t0_test, _t1_test, _t2_test, _t3_test, _t4_test, _t5_test, _t6_test, _t7_test, _t8_test, _t9_test, _t10_test, _t11_test)

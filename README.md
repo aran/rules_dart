@@ -844,7 +844,8 @@ If two locks both build one package from its pubspec, they must name the same
 directory. They can spell it differently: paths that lead to one directory, once
 symbolic links are followed, are the same directory, as they are for pub. A
 package built from its pubspec in one lock and fetched or ignored in another
-fails too.
+fails too, as does one ignored in one lock and listed from pub.dev, git or the
+SDK in another.
 
 A [pub workspace](https://dart.dev/tools/pub/workspaces) needs none of these.
 Its lock, the one beside the root `pubspec.yaml`, lists only the packages the
@@ -926,9 +927,23 @@ Only the root's own requests are checked. When the root or another dependency
 raises a dependency's request, nothing is reported, as in Bazel.
 
 Only hosted packages have a version order. If the root's lock lists a package
-as `git`, `sdk` or `path`, the whole build uses what that lock says, over any
-other module's `pub.package()` or lock entry for it. This works like a root
-`git_override` taking precedence over a `bazel_dep`.
+as `git` or `path`, the whole build uses what that lock says, over any other
+module's `pub.package()` or lock entry for it, and over how that module's
+`pub.from_lock()` maps it with `resolve`, `build_from_pubspec` or `ignored`.
+This works like a root `git_override` taking precedence over a `bazel_dep`.
+An `sdk` entry is different: pub fetches nothing for it, so the root's lock
+names no copy, and another module's `pub.package()` or `resolve` for the
+package still supplies it. Another lock's entry for it fails instead: that
+lock's copy isn't the one the SDK entry's lock resolved. The same goes for an
+entry from a source rules_dart doesn't fetch.
+
+Versions are chosen within one extension. Another rule set's extension that
+reads `pubspec.lock` files can decide its packages by these same rules with
+`plan_pub_locks` (from `@rules_dart//dart/pub:pub_lock_package.bzl`), but it
+decides over its own locks, so a package two extensions fetch at different
+versions is two copies, and a program that reaches both fails, naming the two.
+Make the locks agree, or have one take the package from the other's hub with
+`resolve`.
 
 Only the root module may use `pub.settings`, `ignore_hooks` or `ignore_hook`.
 

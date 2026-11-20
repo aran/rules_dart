@@ -41,11 +41,18 @@ and, for a purl, the `package_metadata` target and `REPO.bazel` that state it
 for the whole repository, as Bazel's supply-chain metadata expects of a
 repository fetched from a registry.
 
-A second pub extension refuses the locks `pub.from_lock` refuses with the same
-three functions. `pub_lock_mapping_error` checks how a tag maps one lock's
-packages; `pub_lock_entry` reads a package of a lock; and, once every lock is
-read, `pub_lock_disagreement_errors` compares the entries a package has across
-them. `pub_lock_path_directory` finds a `path` package's directory from the
+A second pub extension decides what serves each package of its locks as
+`pub.from_lock` does, with `plan_pub_locks`: given every module's parsed
+locks, it says which entry of each package is built, which packages a target
+serves, which are built from their pubspec or ignored, the version of each
+hosted package, and every refusal, all as values. A package the extension
+supplies itself (the Flutter SDK's) is named by the function it passes. The
+pieces it is made of stay exported for such an extension's other needs:
+`pub_lock_mapping_error` checks how a tag maps one lock's packages,
+`pub_lock_entry` reads a package of a lock, and `pub_lock_disagreement_errors`
+compares the entries a package has across locks. `root_only_settings` reads
+the root-only statements of an extension's `settings` tag and ignored hooks,
+and `pub_cycle_plan.bzl`'s `plan_cycles` its `cycle` declarations. `pub_lock_path_directory` finds a `path` package's directory from the
 lock and the entry's `path`, as `pub_lock_path_package` does, wherever it is,
 and `pub_lock_path_source` gives its source. A lock may name a directory
 outside its repository, by an absolute path or one leaving it. A repository
@@ -65,12 +72,16 @@ load("//dart/pub/private:pub_files.bzl", "FILES_LOAD", _pub_archive_files = "pub
 load("//dart/pub/private:pub_files_names.bzl", "read_files_load")
 load("//dart/pub/private:pub_git.bzl", _check_pub_git_resolved_ref = "check_pub_git_resolved_ref", _fetch_pub_git = "fetch_pub_git", _is_relative_git_url = "is_relative_git_url")
 load("//dart/pub/private:pub_lock_checks.bzl", _pub_lock_disagreement_errors = "pub_lock_disagreement_errors", _pub_lock_entry = "pub_lock_entry", _pub_lock_mapping_error = "pub_lock_mapping_error", _published_by_rules_dart = "published_by_rules_dart")
+load("//dart/pub/private:pub_lock_plan.bzl", _plan_pub_locks = "plan_pub_locks")
 load("//dart/pub/private:pub_path.bzl", _link_pub_path = "link_pub_path", _pub_lock_path_directory = "pub_lock_path_directory", _pub_lock_path_location = "pub_lock_path_location", _pub_lock_path_source = "pub_lock_path_source")
 load("//dart/pub/private:pub_refusal.bzl", "PUBSPEC_REFUSAL", "failing_target", "write_pubspec_refusal", _read_pubspec_refusal = "read_pubspec_refusal")
+load("//dart/pub/private:pub_settings.bzl", _root_only_settings = "root_only_settings")
 
 # Re-export for consumers outside //dart/pub (rules_flutter's
 # flutter_pub_package). Loading the private bzl directly would trip
 # buildifier's bzl-visibility check, so we expose it via this public file.
+plan_pub_locks = _plan_pub_locks
+root_only_settings = _root_only_settings
 published_by_rules_dart = _published_by_rules_dart
 pub_lock_mapping_error = _pub_lock_mapping_error
 pub_lock_entry = _pub_lock_entry

@@ -2,11 +2,13 @@ module(name = "dep_mod")
 
 bazel_dep(name = "rules_dart", version = "0.0.0")
 
-# Its lock lists `git_root` from pub.dev and `git_sub` at another commit; the
-# root's lock lists both from git.
+# Its lock lists `git_root` from pub.dev, `git_sub` at another commit and
+# `git_cyc_a` by a path, which it builds from its pubspec; the root's lock
+# lists all three from git.
 pub = use_extension("@rules_dart//dart/pub:extensions.bzl", "pub")
 pub.from_lock(
     name = "dep_mod_deps",
+    build_from_pubspec = ["git_cyc_a"],
     lock = "//:pubspec.lock",
 )
 use_repo(pub, "dep_mod_deps")

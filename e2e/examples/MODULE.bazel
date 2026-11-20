@@ -234,8 +234,8 @@ use_repo(pub, "outside_absolute_deps", "outside_deps")
 # pub/git: git repositories made on the spot, beside the lock `dart pub get`
 # writes for them: no network, and every commit id is the same on every
 # machine. `git_cyc_a` and `git_cyc_b` depend on each other. dep_mod is a
-# dependency module whose own lock lists `git_root` from pub.dev and `git_sub`
-# at another commit.
+# dependency module whose own lock lists `git_root` from pub.dev, `git_sub`
+# at another commit and `git_cyc_a` by a path it builds from its pubspec.
 git_fixture = use_repo_rule("//pub/git:git_fixture.bzl", "git_fixture")
 
 git_fixture(name = "git_fixture")

@@ -41,8 +41,10 @@ bzl_library(
         "//dart/pub/private:pub_files",
         "//dart/pub/private:pub_git",
         "//dart/pub/private:pub_lock_checks",
+        "//dart/pub/private:pub_lock_plan",
         "//dart/pub/private:pub_path",
         "//dart/pub/private:pub_refusal",
+        "//dart/pub/private:pub_settings",
     ],
 )
 
@@ -66,17 +68,14 @@ bzl_library(
     srcs = ["extensions.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        ":pub_cycle_plan",
         ":pub_graph",
         ":pub_lock_package",
         ":pub_versions",
         ":yaml_parser",
         "//dart/ext:registry",
-        "//dart/pub/private:pub_archive",
-        "//dart/pub/private:pub_lock_checks",
         "//dart/pub/private:pub_lock_hub",
         "//dart/pub/private:pub_lock_library",
-        "//dart/pub/private:pub_settings",
-        "//dart/pub/private:version",
     ],
 )
 
@@ -114,4 +113,14 @@ bzl_library(
     name = "pub_graph",
     srcs = ["pub_graph.bzl"],
     visibility = ["//visibility:public"],
+)
+
+bzl_library(
+    name = "pub_cycle_plan",
+    srcs = ["pub_cycle_plan.bzl"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":pub_graph",
+        "//dart/ext:registry",
+    ],
 )
