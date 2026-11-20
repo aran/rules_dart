@@ -1,0 +1,31 @@
+# The lock of an app depending on alpha, as pub would write it if it knew the
+# fancy SDK, which supplies `engine`.
+packages:
+  alpha:
+    dependency: "direct main"
+    description:
+      path: "pkgs/alpha"
+      relative: true
+    source: path
+    version: "1.0.0"
+  beta:
+    dependency: transitive
+    description:
+      path: "pkgs/beta"
+      relative: true
+    source: path
+    version: "1.0.0"
+  engine:
+    dependency: "direct main"
+    description: fancy
+    source: sdk
+    version: "0.0.0"
+  gamma:
+    dependency: transitive
+    description:
+      path: "pkgs/gamma"
+      relative: true
+    source: path
+    version: "1.0.0"
+sdks:
+  dart: ">=3.5.0 <4.0.0"

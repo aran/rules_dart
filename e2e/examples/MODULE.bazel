@@ -388,32 +388,31 @@ pub.package(
 use_repo(pub, "provider")
 
 # fixtures/pub_member_kind: a rule set of its own building pub packages the
-# way `pub.from_lock()` does, over rules_dart's public pub surface only: its
-# own member kind, carrying data rules_dart knows nothing about, its own
-# library rule and repositories, and a dependency cycle (alpha <-> beta)
-# mixing its members with rules_dart's.
+# way `pub.from_lock()` does, over rules_dart's public pub API only: it plans
+# its lock with `plan_pub_locks`, supplying the lock's `sdk` package itself,
+# checks cycles with `plan_cycles`, and writes its repositories with
+# rules_dart's BUILD generators, using its own member kind (carrying data
+# rules_dart knows nothing about) and library rule, with a dependency cycle
+# (alpha <-> beta) mixing its members with rules_dart's (beta).
 fancy = use_extension("//fixtures/pub_member_kind/ext:extension.bzl", "fancy")
-fancy.package(
-    name = "alpha",
-    greeting = "hello from alpha",
-    pubspec = "//fixtures/pub_member_kind/pkgs/alpha:pubspec.yaml",
-)
-
-# rules_dart's own member kind, in the same cycle as alpha.
-fancy.package(
-    name = "beta",
-    pubspec = "//fixtures/pub_member_kind/pkgs/beta:pubspec.yaml",
-)
-fancy.package(
-    name = "gamma",
-    greeting = "hello from gamma",
-    pubspec = "//fixtures/pub_member_kind/pkgs/gamma:pubspec.yaml",
+fancy.from_lock(
+    name = "member_kind_deps",
+    build_from_pubspec = [
+        "alpha",
+        "beta",
+        "gamma",
+    ],
+    greetings = {
+        "alpha": "hello from alpha",
+        "gamma": "hello from gamma",
+    },
+    lock = "//fixtures/pub_member_kind:pubspec.lock",
 )
 fancy.cycle(packages = [
     "alpha",
     "beta",
 ])
-use_repo(fancy, "fancy__alpha", "fancy__beta", "fancy__gamma")
+use_repo(fancy, "fancy__alpha", "fancy__beta", "fancy__gamma", "member_kind_deps")
 
 # fixtures/pub_dedup: packages that several locks list are built once, from
 # two locks of this module and from the locks of two dependency modules, one

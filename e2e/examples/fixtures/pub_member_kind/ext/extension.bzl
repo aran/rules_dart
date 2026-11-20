@@ -1,87 +1,85 @@
-"""The repositories of a downstream pub extension, planned with rules_dart's helpers.
+"""A downstream pub extension, built on rules_dart's pub API as another rule set's would be.
 
-Each package is a source repository (`fancy_src__<name>`), holding its member
-and the names its pubspec depends on, and a library repository
-(`fancy__<name>`), which reads those names for every package it reaches and
-builds the package's dependency cycle as one `fancy_library` in the cycle
-owner's repository; the other packages of the cycle alias it. A cycle is
-declared with `fancy.cycle()`, as `pub.cycle()` declares one.
+`fancy.from_lock()` reads a `pubspec.lock` and plans it with rules_dart's
+`plan_pub_locks`, supplying the lock's `sdk` packages itself (the "fancy SDK",
+as rules_flutter supplies the Flutter SDK's), and checks `fancy.cycle()`
+declarations with `plan_cycles`. Each `path` package it builds from its
+pubspec is a source repository (`fancy_src__<name>`), holding its member and
+the names its pubspec depends on, and a library repository (`fancy__<name>`),
+which reads those names for every package it reaches and builds the package's
+dependency cycle as one `fancy_library` in the cycle owner's repository; the
+other packages of the cycle alias it. Both BUILD files are rules_dart's
+generators with this rule set's rules. The hub (`from_lock`'s `name`) aliases
+every package the lock lists that something serves.
 """
 
-load("@rules_dart//dart/ext:registry.bzl", "curated_cycles")
-load("@rules_dart//dart/pub:pub_graph.bzl", "cycle_declarations_error", "dependency_cycle", "dependency_graph", "read_pubspec_dependencies", "write_pubspec_dependencies")
+load("@rules_dart//dart/pub:pub_cycle_plan.bzl", "module_cycles", "plan_cycles")
+load("@rules_dart//dart/pub:pub_graph.bzl", "dependency_cycle", "dependency_graph", "read_pubspec_dependencies", "write_pubspec_dependencies")
+load(
+    "@rules_dart//dart/pub:pub_lock_package.bzl",
+    "link_pub_path",
+    "make_pub_library_build_content",
+    "make_pub_member_build_content",
+    "plan_pub_locks",
+    "pub_lock_path_directory",
+    "pub_lock_path_source",
+)
 load("@rules_dart//dart/pub:pubspec.bzl", "read_pubspec")
+load("@rules_dart//dart/pub:yaml_parser.bzl", "parse_pubspec_lock")
+
+_PREFIX = "fancy"
 
 def _source(name):
-    return "fancy_src__" + name
+    return _PREFIX + "_src__" + name
 
 def _library(name):
-    return "fancy__" + name
+    return _PREFIX + "__" + name
 
 _RULES = str(Label("//fixtures/pub_member_kind/ext:rules.bzl"))
 
-# The package's `dart_package_metadata`. Not a Dart package name, so never the
-# name of the member beside it, which is named for its package.
-_METADATA_TARGET = "fancy-metadata"
-_PUB_LIBRARY = str(Label("@rules_dart//dart/pub:pub_library.bzl"))
+# What the fancy SDK supplies: every `sdk` package of a lock, as a target.
+_SDK_TARGETS = {"engine": str(Label("//fixtures/pub_member_kind/engine"))}
 
-_FILES = """\
-    srcs = glob(["lib/**/*.dart"], allow_empty = True),
-    resources = glob(["lib/**"], exclude = ["lib/**/*.dart"], allow_empty = True),
-    package = ":{metadata}",
-"""
-
-_METADATA = """\
-dart_package_metadata(
-    name = "{metadata}",
-    package_name = "{name}",
-    language_version = "{language_version}",
-)
-
-"""
+def _fancy_sdk(name, info):
+    return "the fancy SDK" if info["source"] == "sdk" and name in _SDK_TARGETS else None
 
 def _fancy_source_impl(ctx):
-    pubspec = ctx.path(ctx.attr.pubspec)
-    ctx.symlink(pubspec.dirname.get_child("lib"), "lib")
-    ctx.symlink(pubspec, "pubspec.yaml")
-    result = read_pubspec(ctx, ctx.attr.package_name)
+    name = ctx.attr.package_name
+    problem = link_pub_path(ctx, pub_lock_path_directory(ctx, ctx.attr.lock, ctx.attr.path), ["pubspec.yaml", "lib"])
+    if problem:
+        fail(problem)
+    result = read_pubspec(ctx, name, ctx.attr.version)
     if result.error:
         fail(result.error)
-    read = result.pubspec
-    write_pubspec_dependencies(ctx, read.dependencies)
-    metadata = _METADATA.format(
-        metadata = _METADATA_TARGET,
-        name = ctx.attr.package_name,
-        language_version = read.language_version,
+    write_pubspec_dependencies(ctx, result.pubspec.dependencies)
+    member = dict(
+        name = name,
+        language_version = result.pubspec.language_version,
+        version = ctx.attr.version,
+        source = pub_lock_path_source(ctx, ctx.attr.lock, ctx.attr.path),
     )
     if ctx.attr.greeting:
-        build = 'load("@rules_dart//dart:defs.bzl", "dart_package_metadata")\nload("{rules}", "fancy_member")\n\n{metadata}fancy_member(\n    name = "{name}",\n{files}    greeting = "{greeting}",\n    visibility = ["//visibility:public"],\n)\n'.format(
-            rules = _RULES,
-            name = ctx.attr.package_name,
-            metadata = metadata,
-            files = _FILES.format(metadata = _METADATA_TARGET),
-            greeting = ctx.attr.greeting,
+        # This rule set's member kind, carrying data rules_dart knows nothing of.
+        member.update(
+            rule = (_RULES, "fancy_member"),
+            attrs = '    greeting = "%s",\n' % ctx.attr.greeting,
         )
-    else:
-        build = 'load("@rules_dart//dart:defs.bzl", "dart_package_metadata")\nload("{rules}", "pub_package_member")\n\n{metadata}pub_package_member(\n    name = "{name}",\n{files}    visibility = ["//visibility:public"],\n)\n'.format(
-            rules = _PUB_LIBRARY,
-            name = ctx.attr.package_name,
-            metadata = metadata,
-            files = _FILES.format(metadata = _METADATA_TARGET),
-        )
-    ctx.file("BUILD.bazel", build)
+    ctx.file("BUILD.bazel", make_pub_member_build_content(**member))
 
 _fancy_source = repository_rule(
     implementation = _fancy_source_impl,
     attrs = {
         "package_name": attr.string(mandatory = True),
-        "pubspec": attr.label(mandatory = True, allow_single_file = True),
-        "greeting": attr.string(),
+        "version": attr.string(mandatory = True),
+        "lock": attr.label(mandatory = True, allow_single_file = True),
+        "path": attr.string(mandatory = True, doc = "The lock entry's `description.path`."),
+        "greeting": attr.string(doc = "Makes the package a `fancy_member`; without one it is rules_dart's `pub_package_member`."),
     },
+    local = True,
 )
 
 def _labels(names, suffix = ""):
-    return "[{}]".format(", ".join(['"@{}//:{}{}"'.format(_library(n), n, suffix) for n in names]))
+    return ["@{}//:{}{}".format(_library(n), n, suffix) for n in names]
 
 def _fancy_library_repo_impl(ctx):
     name = ctx.attr.package_name
@@ -98,53 +96,65 @@ def _fancy_library_repo_impl(ctx):
         declared = [c.split(" ") for c in ctx.attr.cycles],
         advisory = [c.split(" ") for c in ctx.attr.advisory_cycles],
         declare = "fancy.cycle",
+        from_lock = "fancy.from_lock",
     )
     if cycle.owner != name:
-        ctx.file("BUILD.bazel", """\
-alias(name = "{name}", actual = "@{owner_repo}//:{owner}", visibility = ["//visibility:public"])
-alias(name = "{name}_native", actual = "@{owner_repo}//:{owner}_native", visibility = ["//visibility:public"])
-""".format(name = name, owner = cycle.owner, owner_repo = _library(cycle.owner)))
-        return
-
-    # The per-platform library depends on those of what the cycle depends on:
-    # `cycle.deps`, the union of its members' dependencies outside it.
-    ctx.file("BUILD.bazel", """\
-load("{rules}", "fancy_library", "fancy_native")
-
-fancy_library(
-    name = "{name}",
-    members = {members},
-    deps = {deps},
-    visibility = ["//visibility:public"],
-)
-
+        content = make_pub_library_build_content(
+            name,
+            owner = "@{}//:{}".format(_library(cycle.owner), cycle.owner),
+            targets = '\nalias(name = "{name}_native", actual = "@{repo}//:{owner}_native", visibility = ["//visibility:public"])\n'.format(
+                name = name,
+                repo = _library(cycle.owner),
+                owner = cycle.owner,
+            ),
+        )
+    else:
+        # The per-platform library depends on those of what the cycle depends
+        # on: `cycle.deps`, the union of its members' dependencies outside it.
+        content = make_pub_library_build_content(
+            name,
+            members = ["@{}//:{}".format(_source(m), m) for m in cycle.packages],
+            deps = _labels(cycle.deps),
+            rule = (_RULES, "fancy_library"),
+            loads = 'load("{}", "fancy_native")\n'.format(_RULES),
+            targets = """
 fancy_native(
     name = "{name}_native",
     deps = {native_deps},
     visibility = ["//visibility:public"],
 )
-""".format(
-        rules = _RULES,
-        name = name,
-        members = "[{}]".format(", ".join(['"@{}//:{}"'.format(_source(m), m) for m in cycle.packages])),
-        deps = _labels(cycle.deps),
-        native_deps = _labels(cycle.deps, "_native"),
-    ))
+""".format(name = name, native_deps = repr(_labels(cycle.deps, "_native"))),
+        )
+    ctx.file("BUILD.bazel", content)
 
 _fancy_library_repo = repository_rule(
     implementation = _fancy_library_repo_impl,
     attrs = {
         "package_name": attr.string(mandatory = True),
-        "sources": attr.string_keyed_label_dict(doc = "Every package the extension makes, with a file of its source repository. Naming one does not fetch it."),
+        "sources": attr.string_keyed_label_dict(doc = "Every package the extension builds, with a file of its source repository. Naming one does not fetch it."),
         "cycles": attr.string_list(doc = "The root module's cycles, each its packages joined by spaces."),
         "advisory_cycles": attr.string_list(doc = "Other modules' and the curated cycles, each its packages joined by spaces."),
     },
 )
 
-_package = tag_class(attrs = {
-    "name": attr.string(mandatory = True),
-    "pubspec": attr.label(mandatory = True),
-    "greeting": attr.string(doc = "Makes the package a `fancy_member`; without one it is rules_dart's `pub_package_member`."),
+def _fancy_hub_impl(ctx):
+    ctx.file("BUILD.bazel", "".join([
+        'alias(name = "{}", actual = "{}", visibility = ["//visibility:public"])\n'.format(name, actual)
+        for name, actual in sorted(ctx.attr.packages.items())
+    ]))
+
+_fancy_hub = repository_rule(
+    implementation = _fancy_hub_impl,
+    attrs = {"packages": attr.string_dict(doc = "Each package, with the target serving it.")},
+)
+
+_from_lock = tag_class(attrs = {
+    "name": attr.string(mandatory = True, doc = "The hub, which aliases every package of the lock that something serves."),
+    "lock": attr.label(mandatory = True, allow_single_file = True),
+    "resolve": attr.string_keyed_label_dict(),
+    "build_from_pubspec": attr.string_list(),
+    "ignored": attr.string_dict(),
+    "greetings": attr.string_dict(doc = "Packages to build as a `fancy_member`, each with its greeting; the others are rules_dart's `pub_package_member`."),
 })
 
 _cycle = tag_class(attrs = {
@@ -152,28 +162,61 @@ _cycle = tag_class(attrs = {
 })
 
 def _fancy_impl(mctx):
-    tags = [t for mod in mctx.modules for t in mod.tags.package]
-    names = [t.name for t in tags]
-    declared = []
-    advisory = [" ".join(c) for c in curated_cycles()]
+    locks = []
+    greetings = {}
     for mod in mctx.modules:
-        groups = [sorted(t.packages) for t in mod.tags.cycle]
-        error = cycle_declarations_error(groups, "the root module" if mod.is_root else "module `%s`" % mod.name, "fancy.cycle")
-        if error:
-            fail(error)
-        (declared if mod.is_root else advisory).extend([" ".join(g) for g in groups])
-    for t in tags:
-        _fancy_source(name = _source(t.name), package_name = t.name, pubspec = t.pubspec, greeting = t.greeting)
-        _fancy_library_repo(
-            name = _library(t.name),
-            package_name = t.name,
-            sources = {n: "@%s//:BUILD.bazel" % _source(n) for n in names},
-            cycles = declared,
-            advisory_cycles = advisory,
+        for tag in mod.tags.from_lock:
+            parsed = parse_pubspec_lock(mctx.read(tag.lock), tag.lock)
+            locks.append(struct(module = mod, tag = tag, packages = parsed.packages))
+            greetings.update(tag.greetings)
+
+    plan = plan_pub_locks(locks, _PREFIX, supplied = _fancy_sdk, extension = "fancy", ctx = mctx)
+    for warning in plan.warnings:
+        # buildifier: disable=print
+        print(warning)
+    if plan.errors:
+        fail("\n\n".join(plan.errors))
+    if plan.hosted or plan.git or plan.resolved or plan.ignored:
+        fail("fancy builds only `path` packages from their pubspec and the fancy SDK's packages.")
+
+    cycles = plan_cycles(
+        [module_cycles(mod) for mod in mctx.modules],
+        plan.fetched,
+        plan.not_built,
+        declare = "fancy.cycle",
+        from_lock = "fancy.from_lock",
+    )
+    if cycles.error:
+        fail(cycles.error)
+
+    for name, pkg in plan.built.items():
+        entry = pkg.entry
+        _fancy_source(
+            name = _source(name),
+            package_name = name,
+            version = entry.version,
+            lock = entry.lock_file,
+            path = entry.path,
+            greeting = greetings.get(name, ""),
         )
+        _fancy_library_repo(
+            name = _library(name),
+            package_name = name,
+            sources = {n: "@%s//:BUILD.bazel" % _source(n) for n in plan.built},
+            cycles = [" ".join(c) for c in cycles.declared],
+            advisory_cycles = [" ".join(c) for c in cycles.advisory],
+        )
+
+    def served_by(name):
+        if name in plan.supplied:
+            return _SDK_TARGETS[name]
+        return "@{}//:{}".format(_library(name), name)
+
+    for hub, names in plan.hubs.items():
+        _fancy_hub(name = hub, packages = {name: served_by(name) for name in names})
     return mctx.extension_metadata(reproducible = True)
 
 fancy = module_extension(
     implementation = _fancy_impl,
-    tag_classes = {"cycle": _cycle, "package": _package},
+    tag_classes = {"cycle": _cycle, "from_lock": _from_lock},
 )

@@ -1,5 +1,6 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load(":build_content_test.bzl", "build_content_test_suite")
 load(":build_hook_test.bzl", "build_hook_test_suite")
 load(":code_asset_test.bzl", "code_asset_test_suite")
 load(":codegen_test.bzl", "codegen_test_suite")
@@ -50,6 +51,8 @@ digest_test_suite(name = "digest_test")
 repositories_reproducible_test_suite(name = "repositories_reproducible_test")
 
 purl_test_suite(name = "purl_test")
+
+build_content_test_suite(name = "build_content_test")
 
 # Native code built in place of a package's build hook is identified as what
 # it is built from, not as the Dart package: SQLite as the BCR module, the

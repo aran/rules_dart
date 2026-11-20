@@ -478,7 +478,10 @@ def find_pub_license_file(rctx):
         if not p.is_dir
     ])
 
-_PUB_LIBRARY_LOAD = 'load("@rules_dart//dart/pub:pub_library.bzl", "{rule}")\n'
+_PUB_LIBRARY_BZL = "@rules_dart//dart/pub:pub_library.bzl"
+
+def _rule_load(rule):
+    return 'load("{}", "{}")\n'.format(rule[0], rule[1])
 
 def _list_block(attr, items):
     if not items:
@@ -488,12 +491,12 @@ def _list_block(attr, items):
 def _string_block(attr, value):
     return '    {} = "{}",\n'.format(attr, value) if value else ""
 
-def make_pub_member_build_content(name, language_version, version, code_assets = [], unreplaced_hook = "", link_hook = "", license_file = "", source = None):
-    """The BUILD file of a `pub.from_lock()` package's source repository.
+def make_pub_member_build_content(name, language_version, version, code_assets = [], unreplaced_hook = "", link_hook = "", license_file = "", source = None, rule = (_PUB_LIBRARY_BZL, "pub_package_member"), attrs = "", loads = "", targets = ""):
+    """The BUILD file of a pub package's source repository.
 
-    It states what the package's own archive says — its files, language
-    version, hooks — and nothing about other packages: which packages it is
-    built with is its library repository's to decide
+    It states what the package's own files say — its files, language
+    version, hooks, license and source — and nothing about other packages:
+    which packages it is built with is its library repository's to decide
     (`make_pub_library_build_content`).
 
     The two globs partition `lib/` rather than covering only the Dart half of
@@ -504,12 +507,17 @@ def make_pub_member_build_content(name, language_version, version, code_assets =
     Resource-only packages give empty globs and must still be labels, hence
     `allow_empty`.
 
+    Another rule set's fetcher writes its packages through this too, with a
+    member rule of its own (rules_flutter's, for a package with plugin code
+    or assets), so a package is stated alike whichever fetched it.
+
     Args:
         name: The package name, also the target's.
         language_version: From the package's `environment.sdk`.
-        version: The version pub resolved.
+        version: The version pub resolved, or "".
         code_assets: `dart_code_asset` labels replacing its build hook.
-        unreplaced_hook: Its unreplaced build hook's path, or "".
+        unreplaced_hook: Its unreplaced build hook's path, or ""
+            (`classify_pub_hooks`).
         link_hook: `hook/link.dart` if it has one, or "".
         license_file: Its license file (`find_pub_license_file()`), or "".
         source: Where it came from (`pub_hosted_source`, `pub_git_source`,
@@ -518,12 +526,18 @@ def make_pub_member_build_content(name, language_version, version, code_assets =
             (`pub_package_identity(source).repo_file`) attaches to every
             target; or None for a package no fetcher states, which is not
             taken for another fetcher's copy of the package.
+        rule: The member's rule, as `(bzl label, name)`: one taking `srcs`,
+            `resources` and `package` as `pub_package_member` does.
+        attrs: The member's further attributes, as BUILD source, each line
+            indented four spaces and ending in a comma.
+        loads: Further `load` statements the BUILD file needs.
+        targets: Further targets, as BUILD source, after the member.
 
     Returns:
         BUILD.bazel content.
     """
     identity = pub_package_identity(source)
-    return _PUB_LIBRARY_LOAD.format(rule = "pub_package_member") + identity.loads + "\n" + make_package_metadata_content(
+    return _rule_load(rule) + identity.loads + loads + "\n" + make_package_metadata_content(
         name,
         language_version,
         version = version,
@@ -533,7 +547,7 @@ def make_pub_member_build_content(name, language_version, version, code_assets =
         license_file = license_file,
         source = source,
     ) + identity.target + """
-pub_package_member(
+{rule}(
     name = "{name}",
     srcs = glob(["lib/**/*.dart"], allow_empty = True),
     resources = glob(
@@ -542,18 +556,20 @@ pub_package_member(
         allow_empty = True,
     ),
     package = ":{metadata}",
-    visibility = ["//visibility:public"],
+{attrs}    visibility = ["//visibility:public"],
 )
 """.format(
+        rule = rule[1],
         name = name,
         metadata = _METADATA_TARGET,
-    )
+        attrs = attrs,
+    ) + targets
 
-def make_pub_library_build_content(name, members = [], deps = [], owner = ""):
-    """The BUILD file of a `pub.from_lock()` package's library repository.
+def make_pub_library_build_content(name, members = [], deps = [], owner = "", rule = (_PUB_LIBRARY_BZL, "pub_library"), attrs = "", loads = "", targets = ""):
+    """The BUILD file of a pub package's library repository.
 
     The package's dependency cycle (pub allows one; Bazel does not) is built as
-    one `pub_library` in the library repository of its first package, by name;
+    one library in the library repository of its first package, by name;
     every other package of the cycle aliases it. A package in no cycle is a
     cycle of one. `package:test`'s also builds the runner `dart_test` uses,
     from this same package, whether it builds the cycle or aliases it.
@@ -566,6 +582,14 @@ def make_pub_library_build_content(name, members = [], deps = [], owner = ""):
             cycle depends on; otherwise empty.
         owner: For any other package of the cycle, the label of the library
             the first one builds; otherwise empty.
+        rule: The library's rule, as `(bzl label, name)`: one taking
+            `members` and `deps` as `pub_library` does (rules_flutter's, for
+            a cycle with a member of Flutter's kind).
+        attrs: The library's further attributes, as BUILD source, each line
+            indented four spaces and ending in a comma.
+        loads: Further `load` statements the BUILD file needs.
+        targets: Further targets, as BUILD source, after the library or its
+            alias (a plugin's per-platform library, say).
 
     Returns:
         BUILD.bazel content.
@@ -580,20 +604,22 @@ alias(
     visibility = ["{visibility}"],
 )
 """.format(target = target, owner = owner, visibility = visibility)
-        content = ""
+        content = loads
     else:
         library = """
-pub_library(
+{rule}(
     name = "{target}",
-{members}{deps}    visibility = ["{visibility}"],
+{members}{deps}{attrs}    visibility = ["{visibility}"],
 )
 """.format(
+            rule = rule[1],
             target = target,
             members = _list_block("members", members),
             deps = _list_block("deps", deps),
+            attrs = attrs,
             visibility = visibility,
         )
-        content = _PUB_LIBRARY_LOAD.format(rule = "pub_library")
+        content = _rule_load(rule) + loads
     if name != "test":
-        return content + library
-    return content + _TEST_RUNNER_LOAD + library + "\n" + _TEST_RUNNER_BLOCK
+        return content + library + targets
+    return content + _TEST_RUNNER_LOAD + library + "\n" + _TEST_RUNNER_BLOCK + targets

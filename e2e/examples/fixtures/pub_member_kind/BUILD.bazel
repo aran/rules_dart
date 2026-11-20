@@ -1,11 +1,14 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dart//dart:defs.bzl", "dart_test")
 load(":checks.bzl", "member_kind_check")
 
 # Property: a rule set of its own can build pub packages that depend on each
-# other (alpha <-> beta) as one target, over rules_dart's public surface, with
-# its own member kind's data surviving into the library. alpha is a
-# `fancy_member` (with a greeting), beta rules_dart's `pub_package_member`, and
-# gamma, which beta depends on outside the cycle, a `fancy_member` again.
+# other (alpha <-> beta) as one target, over rules_dart's public pub API, with
+# its own member kind's data surviving into the library. Its extension plans
+# `pubspec.lock` with `plan_pub_locks` and writes its repositories with
+# rules_dart's BUILD generators and its own rules. alpha is a `fancy_member`
+# (with a greeting), beta rules_dart's `pub_package_member`, and gamma, which
+# beta depends on outside the cycle, a `fancy_member` again.
 
 # Either name of the cycle is the same library.
 member_kind_check(
@@ -53,9 +56,16 @@ member_kind_check(
 )
 
 # The cycle compiles and runs: alpha calls beta, which calls alpha and gamma.
+# The hub serves it as its library repository does.
 dart_test(
     name = "cycle_test",
     size = "small",
     main = "test/cycle_test.dart",
-    deps = ["@fancy__alpha//:alpha"],
+    deps = ["@member_kind_deps//:alpha"],
+)
+
+# The lock's `sdk` package is the one the extension supplies, in its hub.
+build_test(
+    name = "hub_serves_supplied_package",
+    targets = ["@member_kind_deps//:engine"],
 )

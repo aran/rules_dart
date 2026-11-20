@@ -49,8 +49,11 @@ cannot, which `read_pubspec_refusal` reads: a library repository reaching the
 package fails its build with that message instead of planning it as having no
 dependencies.
 
-Stating. `find_pub_license_file` finds a package's license file as
-`flutter build` does. `pub_hosted_purl` and `pub_git_purl` give a fetched
+Stating. A package's source repository's BUILD file is
+`make_pub_member_build_content` and its library repository's
+`make_pub_library_build_content`, each with the rule of the extension's
+choosing; `classify_pub_hooks` says what its hooks mean for it, and
+`find_pub_license_file` finds its license file as `flutter build` does. `pub_hosted_purl` and `pub_git_purl` give a fetched
 package's purl, which an SBOM lists. `pub_hosted_source`, `pub_git_source` and
 `pub_path_source` give a package's source: what it was fetched as, its
 fetched identity, and its purl if it has one, which
@@ -63,7 +66,7 @@ fetched from a registry.
 
 load("//dart/pub:pub_graph.bzl", "PUBSPEC_DEPENDENCIES", "write_pubspec_dependencies")
 load("//dart/pub:pubspec.bzl", "read_pubspec")
-load("//dart/pub/private:build_content.bzl", _classify_pub_hooks = "classify_pub_hooks", _find_pub_license_file = "find_pub_license_file", _make_package_metadata_content = "make_package_metadata_content", _make_pub_member_build_content = "make_pub_member_build_content", _pub_git_purl = "pub_git_purl", _pub_git_source = "pub_git_source", _pub_hosted_purl = "pub_hosted_purl", _pub_hosted_source = "pub_hosted_source", _pub_package_identity = "pub_package_identity", _pub_path_is_outside = "pub_path_is_outside", _pub_path_source = "pub_path_source")
+load("//dart/pub/private:build_content.bzl", _classify_pub_hooks = "classify_pub_hooks", _find_pub_license_file = "find_pub_license_file", _make_package_metadata_content = "make_package_metadata_content", _make_pub_library_build_content = "make_pub_library_build_content", _make_pub_member_build_content = "make_pub_member_build_content", _pub_git_purl = "pub_git_purl", _pub_git_source = "pub_git_source", _pub_hosted_purl = "pub_hosted_purl", _pub_hosted_source = "pub_hosted_source", _pub_package_identity = "pub_package_identity", _pub_path_is_outside = "pub_path_is_outside", _pub_path_source = "pub_path_source")
 load("//dart/pub/private:pub_files.bzl", "FILES_LOAD", _pub_archive_files = "pub_archive_files", _pub_files_label = "pub_files_label", _pub_git_files = "pub_git_files")
 load("//dart/pub/private:pub_files_names.bzl", "read_files_load")
 load("//dart/pub/private:pub_lock_checks.bzl", _pub_lock_disagreement_errors = "pub_lock_disagreement_errors", _pub_lock_entry = "pub_lock_entry", _pub_lock_mapping_error = "pub_lock_mapping_error", _published_by_rules_dart = "published_by_rules_dart")
@@ -81,6 +84,9 @@ pub_lock_mapping_error = _pub_lock_mapping_error
 pub_lock_entry = _pub_lock_entry
 pub_lock_disagreement_errors = _pub_lock_disagreement_errors
 make_package_metadata_content = _make_package_metadata_content
+make_pub_member_build_content = _make_pub_member_build_content
+make_pub_library_build_content = _make_pub_library_build_content
+classify_pub_hooks = _classify_pub_hooks
 find_pub_license_file = _find_pub_license_file
 pub_hosted_purl = _pub_hosted_purl
 pub_git_purl = _pub_git_purl
