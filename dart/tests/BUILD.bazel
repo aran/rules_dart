@@ -27,6 +27,7 @@ load(":pub_versions_test.bzl", "pub_versions_test_suite")
 load(":purl_test.bzl", "package_metadata_check", "purl_test_suite")
 load(":registry_test.bzl", "registry_test_suite")
 load(":repositories_reproducible_test.bzl", "repositories_reproducible_test_suite")
+load(":resolved_package_test.bzl", "resolved_package_test_suite")
 load(":resources_test.bzl", "resources_test_suite")
 load(":semver_test.bzl", "semver_test_suite")
 load(":source_set_test.bzl", "source_set_test_suite")
@@ -126,6 +127,8 @@ pub_lock_checks_test_suite(name = "pub_lock_checks_test")
 pub_lock_plan_test_suite(name = "pub_lock_plan_test")
 
 pub_versions_test_suite(name = "pub_versions_test")
+
+resolved_package_test_suite(name = "resolved_package_test")
 
 web_compiler_test_suite(name = "web_compiler_test")
 

@@ -213,7 +213,7 @@ load("@rules_dart//dart/pub/private:pub_resolved_package.bzl", "pub_resolved_pac
 pub_resolved_package(
     name = "{name}",
     package_name = "{name}",
-    actual = "{actual}",
+    deps = "{actual}",
     visibility = ["//visibility:public"],
 )
 """.format(name = ctx.attr.package_name, actual = ctx.attr.actual))
