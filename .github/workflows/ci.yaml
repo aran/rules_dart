@@ -501,7 +501,7 @@ jobs:
         working-directory: e2e/failures/pub_lock_refused
         run: |
           if out=$(bazel build @one//:meta 2>&1); then
-            echo "ERROR: build should have refused path's and meta's missing sha256, foo's abbreviated resolved-ref, the locks' disagreements on tuple, bar, baz, registry, from_outside, from_path and from_path_git, and the declaration of runfiles"
+            echo "ERROR: build should have refused path's and meta's missing sha256, foo's abbreviated resolved-ref, the locks' disagreements on tuple, bar, baz, registry, from_outside, from_path and from_path_git, the declaration of runfiles, and the hubs dart_pub_index and path"
             exit 1
           fi
           echo "$out" | grep -qF 'No sha256 is pinned for pub package "path"'
@@ -524,6 +524,8 @@ jobs:
           echo "$out" | grep -qF 'lists it as a git package'
           echo "$out" | grep -qF '(in the root module) names a package rules_dart publishes'
           echo "$out" | grep -qF '@rules_dart//dart/runfiles'
+          echo "$out" | grep -qF "\`pub.from_lock(name = \"dart_pub_index\")\` (in the root module) names its hub as the extension names the repositories every hub shares"
+          echo "$out" | grep -qF "\`pub.from_lock(name = \"path\")\` (in the root module) names its hub as \`pub.package(name = \"path\")\` (in the root module)"
           echo "OK: every refusal named in one failure"
       - name: fixtures/pub_missing_dep — expect a pub.package() whose pubspec depends on an unsupplied package to be refused
         working-directory: e2e/examples

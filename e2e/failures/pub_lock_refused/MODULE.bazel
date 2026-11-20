@@ -27,7 +27,9 @@ register_toolchains("@dart_toolchains//:all")
 #   - `from_outside`, built from a different directory outside the repository by
 #     each lock;
 #   - `registry`, from pub.dev in one.lock and another registry in two.lock;
-#   - `runfiles`, declared though rules_dart publishes it and would serve its own.
+#   - `runfiles`, declared though rules_dart publishes it and would serve its own;
+#   - the hubs `dart_pub_index`, named as the extension names a repository of
+#     its own, and `path`, named as `pub.package(name = "path")` names its.
 # `renamed` is no refusal: one.lock names pub.dev by its old name, as pub does.
 pub = use_extension("@rules_dart//dart/pub:extensions.bzl", "pub")
 pub.package(
@@ -51,6 +53,16 @@ pub.from_lock(
 )
 pub.from_lock(
     name = "two",
+    build_from_pubspec = ["from_outside"],
+    lock = "//:two.lock",
+)
+pub.from_lock(
+    name = "dart_pub_index",
+    build_from_pubspec = ["from_outside"],
+    lock = "//:two.lock",
+)
+pub.from_lock(
+    name = "path",
     build_from_pubspec = ["from_outside"],
     lock = "//:two.lock",
 )

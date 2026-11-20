@@ -76,7 +76,9 @@ _from_lock = tag_class(
                   "another module's lock names, which resolves today and breaks the day that " +
                   "module leaves the build, so state in your own lock everything you import. " +
                   "Versions are chosen build-wide, the highest request winning — see " +
-                  "`pub.settings`.",
+                  "`pub.settings`. `dart_pub` and names starting `dart_pub_` or `dart_pub-` are the " +
+                  "extension's own repositories, and a `pub.package()`'s repository has " +
+                  "the package's name, so a hub of any of those names is refused.",
             mandatory = True,
         ),
         "lock": attr.label(
@@ -186,7 +188,7 @@ def _pub_impl(ctx):
             if mod.is_root:
                 root_repos[pkg.name] = root_repos.get(pkg.name, True) and ctx.is_dev_dependency(pkg)
 
-    plan = plan_pub_locks(locks, declarations, check = settings.check, ctx = ctx)
+    plan = plan_pub_locks(locks, _SPOKE_PREFIX, declarations, check = settings.check, ctx = ctx)
     for warning in plan.warnings:
         # buildifier: disable=print
         print(warning)

@@ -112,7 +112,40 @@ def _plan(errors, warnings = [], **fields):
     result.update(fields)
     return struct(errors = errors, warnings = warnings, **result)
 
-def plan_pub_locks(locks, declarations = [], supplied = None, check = "warning", extension = "pub", runner = PUB_RUNNER, ctx = None):
+def _hub_name_errors(locks, by_name, prefix, extension):
+    """Why a `from_lock` tag's hub name would name a repository the extension makes otherwise.
+
+    Bazel would only say a repository is declared twice, naming neither tag.
+    """
+    errors = []
+    seen = {}
+    for lock in locks:
+        hub = lock.tag.name
+        if hub in seen:
+            continue
+        seen[hub] = True
+        call = '`%s.from_lock(name = "%s")` (in %s)' % (extension, hub, _where_module(lock.module))
+        if hub == prefix or hub.startswith(prefix + "_") or hub.startswith(prefix + "-"):
+            errors.append(
+                ("%s names its hub as the extension names the repositories every hub " +
+                 "shares (`%s`, `%s_...` and `%s-...`). Give the hub another name.") % (call, prefix, prefix, prefix),
+            )
+        elif hub in by_name:
+            errors.append(
+                ("%s names its hub as `%s.package(name = \"%s\")` (in %s) names the package's " +
+                 "repository. Give the hub another name; the package is `@%s//:%s` in it too, " +
+                 "if its lock lists it.") % (
+                    call,
+                    extension,
+                    hub,
+                    ", ".join([_where_module(d.module) for d in by_name[hub]]),
+                    hub,
+                    hub,
+                ),
+            )
+    return errors
+
+def plan_pub_locks(locks, prefix, declarations = [], supplied = None, check = "warning", extension = "pub", runner = PUB_RUNNER, ctx = None):
     """Decides what serves each package of an extension's locks and declarations.
 
     Args:
@@ -121,6 +154,12 @@ def plan_pub_locks(locks, declarations = [], supplied = None, check = "warning",
             the tag (`name`, `lock`, `resolve`, `build_from_pubspec`,
             `ignored`, as `from_lock` tags have them), and the lock's packages
             as `parse_pubspec_lock` returns them.
+        prefix: How the names of the repositories the extension makes for
+            every hub's packages start (`dart_pub`, `flutter_pub`): a hub
+            named `<prefix>`, `<prefix>_...` or `<prefix>-...` is refused (an
+            extension may name repositories either way, as rules_flutter
+            names another SDK's packages `flutter_pub-<sdk>`), as is one
+            named like a declaration's repository.
         declarations: Every `package` tag of every module, in module order,
             each a `struct(module, tag)` with the tag's `name`, `version` and
             `sha256`. Empty for an extension without one.
@@ -199,6 +238,7 @@ def plan_pub_locks(locks, declarations = [], supplied = None, check = "warning",
         {name: [_where_module(d.module) for d in decls] for name, decls in by_name.items()},
         extension = extension,
     ))
+    errors.extend(_hub_name_errors(locks, by_name, prefix, extension))
 
     # Until each lock's own mapping is right, what serves its packages is
     # unknown.

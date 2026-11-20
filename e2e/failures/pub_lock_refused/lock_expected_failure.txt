@@ -19,3 +19,6 @@ Package "registry" is fetched from different registries
 Package "from_outside" is built from different directories
 # A package rules_dart publishes is not declared.
 names a package rules_dart publishes
+# A hub is not named as a repository the extension makes otherwise.
+`pub.from_lock(name = "dart_pub_index")` (in the root module) names its hub as the extension names
+`pub.from_lock(name = "path")` (in the root module) names its hub as `pub.package(name = "path")`
