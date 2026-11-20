@@ -1,0 +1,18 @@
+load("@rules_dart//dart:defs.bzl", "dart_binary", "dart_test")
+
+# Refuses a repository rule's download whose digest does not pass through a
+# guard, such as rules_dart's `pinned_sha256`. See check.dart.
+dart_binary(
+    name = "check",
+    srcs = ["download_sites.dart"],
+    main = "check.dart",
+    visibility = ["//visibility:public"],
+)
+
+dart_test(
+    name = "download_sites_test",
+    size = "small",
+    srcs = ["download_sites.dart"],
+    main = "test/download_sites_test.dart",
+    deps = ["@overhead_dev_deps//:test"],
+)

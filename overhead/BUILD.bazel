@@ -31,6 +31,7 @@ bazel_env(
         "actionlint": "//lint:actionlint",
         "buildifier": TOOLS["buildifier"],
         "check-commit-messages": "//changelog:check",
+        "check-downloads": "//downloads:check",
         "typos": TOOLS["typos"],
         "yamlfmt": "//lint:yamlfmt_bin",
     },

@@ -26,11 +26,12 @@ Every tool runs from the repository's checkout root, with `bazel run`.
 ## Commit hooks
 
 The hooks run overhead's tools without Bazel, from `.bazel_env/bin` in the
-checkout root: `check-commit-messages`, `buildifier`, `typos`, `yamlfmt`,
-and `actionlint`. None downloads anything when a hook runs:
+checkout root: `check-commit-messages`, `check-downloads`, `buildifier`,
+`typos`, `yamlfmt`, and `actionlint`. None downloads anything when a hook runs:
 `buildifier`, `typos` and `yamlfmt` are pinned in `multitool.lock.json`;
-`check-commit-messages` and `actionlint` (which runs the pinned actionlint with
-the pinned shellcheck) are overhead's own `dart_binary`s.
+`check-commit-messages`, `check-downloads` and `actionlint` (which runs the
+pinned actionlint with the pinned shellcheck) are overhead's own
+`dart_binary`s.
 `//:bazel_env` builds them there:
 
 ```shell
@@ -80,6 +81,23 @@ bazel run --noincompatible_auto_exec_groups @overhead//lint:prek -- run --all-fi
 non-zero where the tools are not on `PATH`.
 
 rules_dart's `.pre-commit-config.yaml` is the example.
+
+## Downloads
+
+To Bazel's downloader an empty `sha256` means "do not check". A repository
+whose repository rules download passes every digest through a guard that
+fails on an empty or malformed one, such as rules_dart's `pinned_sha256`
+(`@rules_dart//dart:digest.bzl`), and checks that it does, as a hook on its
+`.bzl` files:
+
+```shell
+bazel run @overhead//downloads:check -- \
+    --guard=@rules_dart//dart:digest.bzl%pinned_sha256 <file or directory>...
+```
+
+A `download` or `download_and_extract` call passes unless its `sha256` is the
+whole result of a guard the file loads from that label. `--guard` may be given
+more than once. `downloads/download_sites.dart` says more.
 
 ## Lock files
 
