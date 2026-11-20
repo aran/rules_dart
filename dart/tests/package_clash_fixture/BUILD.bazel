@@ -8,7 +8,7 @@ one package when built from one directory.
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//dart:defs.bzl", "dart_binary")
-load("//dart/private:fetched_package_metadata.bzl", "fetched_package_metadata")
+load("//dart/pub:fetched_package_metadata.bzl", "fetched_package_metadata")
 load("//dart/tests:package_record_test.bzl", "contributes_no_package_test", "declaration_conflict_test", "fetched_alike_test")
 
 dart_binary(

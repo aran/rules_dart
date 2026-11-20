@@ -1,8 +1,7 @@
 load("@rules_dart//dart:defs.bzl", "dart_library")
 
 # A fetcher's generated BUILD file loads it so.
-# buildifier: disable=bzl-visibility
-load("@rules_dart//dart/private:fetched_package_metadata.bzl", "fetched_path_package_metadata")
+load("@rules_dart//dart/pub:fetched_package_metadata.bzl", "fetched_path_package_metadata")
 
 # `local_pkg` as a fetcher builds a `path` package from its pubspec: the
 # directory it was built from is what it was fetched as. `path_a` and

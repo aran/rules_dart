@@ -176,7 +176,7 @@ package_metadata(
     # fetched identity, and no purl: its files are its repository's own.
     path = pub_path_source(Label("//app:pubspec.lock"), "../shared/p")
     asserts.equals(env, struct(identity = directory_identity("", "shared/p"), purl = ""), path)
-    asserts.equals(env, struct(loads = 'load("@rules_dart//dart/private:fetched_package_metadata.bzl", "fetched_path_package_metadata")\n', target = "", repo_file = ""), pub_package_identity(path))
+    asserts.equals(env, struct(loads = 'load("@rules_dart//dart/pub:fetched_package_metadata.bzl", "fetched_path_package_metadata")\n', target = "", repo_file = ""), pub_package_identity(path))
     for content in [
         make_pub_member_build_content("p", "3.0", "1.0.0", source = path),
         make_dart_library_build_content("p", [], "3.0", source = path),

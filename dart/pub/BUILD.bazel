@@ -23,6 +23,13 @@ bzl_library(
 )
 
 bzl_library(
+    name = "fetched_package_metadata",
+    srcs = ["fetched_package_metadata.bzl"],
+    visibility = ["//visibility:public"],
+    deps = ["//dart/private:dart_package_metadata"],
+)
+
+bzl_library(
     name = "pub_files_root",
     srcs = ["pub_files_root.bzl"],
     visibility = ["//visibility:public"],

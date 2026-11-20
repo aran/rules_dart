@@ -291,7 +291,7 @@ def _declaration_rule(identity):
 def _declaration_load(identity):
     if identity == None:
         return 'load("@rules_dart//dart:defs.bzl", "dart_package_metadata")\n'
-    return 'load("@rules_dart//dart/private:fetched_package_metadata.bzl", "{}")\n'.format(_declaration_rule(identity))
+    return 'load("@rules_dart//dart/pub:fetched_package_metadata.bzl", "{}")\n'.format(_declaration_rule(identity))
 
 def pub_package_identity(source = None):
     """What a pub package's repository writes to say what it holds.

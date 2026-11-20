@@ -1,8 +1,7 @@
 load("@rules_dart//dart:defs.bzl", "dart_library")
 
 # A fetcher's generated BUILD file loads it so.
-# buildifier: disable=bzl-visibility
-load("@rules_dart//dart/private:fetched_package_metadata.bzl", "fetched_package_metadata")
+load("@rules_dart//dart/pub:fetched_package_metadata.bzl", "fetched_package_metadata")
 
 # The other hub's spoke for `dupver`, at the version its lock file pins.
 
