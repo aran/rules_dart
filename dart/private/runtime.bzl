@@ -149,8 +149,8 @@ runtime_reset_when_independent = transition(
 RUNTIME_INDEPENDENT_ATTR = {
     "runtime_independent": attr.bool(
         doc = """Whether this target and everything it depends on are the same under \
-every web compiler. Set by `pub.from_lock()` and `pub.package()` on every pub package, which \
-cannot `select()` on `@rules_dart//dart/constraints:runtime`. When set, the target is built \
+every web compiler, as every pub package is: one cannot `select()` on \
+`@rules_dart//dart/constraints:runtime`, so `pub_library` is always built so. When set, the target is built \
 once, for the platform the build had before any web binary's transition, however many web \
 binaries reach it, instead of once per web platform: a `select()` on the runtime anywhere \
 beneath it sees `vm`. Leave it unset on a library that is, or depends on, per-compiler code.""",

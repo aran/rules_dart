@@ -25,7 +25,7 @@ load("//dart/private:package_info.bzl", "link_hook_assets_error", "parse_data_as
 load("//dart/private:program_assets.bzl", "PROGRAM_ASSETS_FORMAT", "PROGRAM_ASSETS_TOOLCHAINS", "dart_program_assets_actions", "package_files_error", "program_asset_file", "program_assets_action_args", "program_assets_attrs", "program_kernel_code_assets", "recorded_uses_file_error", "static_link_inputs")
 
 # buildifier: disable=bzl-visibility
-load("//dart/pub/private:build_content.bzl", "classify_pub_hooks", "make_dart_library_build_content")
+load("//dart/pub/private:build_content.bzl", "classify_pub_hooks", "make_pub_member_build_content")
 load(":fetched_record.bzl", "fetched")
 load(":small_suite.bzl", "small_unittest_suite")
 
@@ -224,14 +224,14 @@ _classify_pub_hooks_test = unittest.make(_classify_pub_hooks_test_impl)
 
 def _spoke_states_link_hook_test_impl(ctx):
     env = unittest.begin(ctx)
-    with_hook = make_dart_library_build_content("glyphs", [], "3.13", link_hook = "hook/link.dart")
+    with_hook = make_pub_member_build_content("glyphs", "3.13", "1.0.0", link_hook = "hook/link.dart")
     asserts.true(env, '    link_hook = "hook/link.dart",\n' in with_hook, with_hook)
-    without = make_dart_library_build_content("glyphs", [], "3.13")
+    without = make_pub_member_build_content("glyphs", "3.13", "1.0.0")
     asserts.true(env, "link_hook" not in without, without)
 
-    # A `pub.package()` spoke states its build hook, which its code assets
-    # (curated ones) replace.
-    built = make_dart_library_build_content("glyphs", [], "3.13", code_assets = ["//a:asset"], build_hook = "hook/build.dart")
+    # A spoke states its build hook, which its code assets (curated ones)
+    # replace.
+    built = make_pub_member_build_content("glyphs", "3.13", "1.0.0", code_assets = ["//a:asset"], unreplaced_hook = "hook/build.dart")
     asserts.true(env, '    build_hook = "hook/build.dart",\n' in built, built)
     asserts.true(env, "build_hook" not in without, without)
     return unittest.end(env)

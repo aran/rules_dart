@@ -15,7 +15,7 @@ load("//dart/private:dart_info.bzl", "derived_package_info")
 load("//dart/pub:pub_library.bzl", "DartPackageMemberInfo")
 
 # buildifier: disable=bzl-visibility
-load("//dart/pub/private:build_content.bzl", "choose_pub_license_file", "make_dart_library_build_content", "make_pub_member_build_content")
+load("//dart/pub/private:build_content.bzl", "choose_pub_license_file", "make_pub_member_build_content")
 load(":fetched_record.bzl", "fetched")
 load(":small_suite.bzl", "small_unittest_suite")
 
@@ -53,13 +53,8 @@ def _spoke_states_license_test_impl(ctx):
     line = '    license_file = "NOTICES",\n'
     member = make_pub_member_build_content("p", "3.0", "1.0.0", license_file = "NOTICES")
     asserts.true(env, line in member, member)
-    library = make_dart_library_build_content("p", [], "3.0", license_file = "NOTICES")
-    asserts.true(env, line in library, library)
-    for content in [
-        make_pub_member_build_content("p", "3.0", "1.0.0"),
-        make_dart_library_build_content("p", [], "3.0"),
-    ]:
-        asserts.true(env, "license_file" not in content, content)
+    content = make_pub_member_build_content("p", "3.0", "1.0.0")
+    asserts.true(env, "license_file" not in content, content)
     return unittest.end(env)
 
 _spoke_states_license_test = unittest.make(_spoke_states_license_test_impl)

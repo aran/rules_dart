@@ -19,7 +19,7 @@ load("//dart/private:sdk_fetch.bzl", "dart_fetched_files_impl")
 load("//dart/private:versions.bzl", "CROSS_TOOL_VERSIONS", "TOOL_VERSIONS")
 load("//dart/pub:pub_files_root.bzl", "write_pub_files_root")
 load("//dart/pub:pub_lock_package.bzl", "pub_files_fetched")
-load("//dart/pub/private:build_content.bzl", "make_dart_library_build_content", "make_package_metadata_content", "make_pub_member_build_content", "pub_git_purl", "pub_git_source", "pub_hosted_purl", "pub_hosted_source", "pub_package_identity", "pub_path_source")
+load("//dart/pub/private:build_content.bzl", "make_package_metadata_content", "make_pub_member_build_content", "pub_git_purl", "pub_git_source", "pub_hosted_purl", "pub_hosted_source", "pub_package_identity", "pub_path_source")
 load(":small_suite.bzl", "small_unittest_suite")
 
 _SHA = "75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5"
@@ -109,7 +109,6 @@ def _relative_git_identity_test_impl(ctx):
     asserts.equals(env, 'repo(default_package_metadata = ["//:package-metadata"])\n', stated.repo_file)
     for content in [
         make_pub_member_build_content("p", "3.0", "1.0.0", source = source),
-        make_dart_library_build_content("p", [], "3.0", source = source),
     ]:
         asserts.true(env, 'purl = "%s"' % purl in content, content)
         for line in ['repository = "",', 'directory = "shared",', 'commit = "%s",' % _COMMIT, 'package_path = "pkgs/p",']:
@@ -141,8 +140,6 @@ package_metadata(
 ''' % purl
     for content in [
         make_pub_member_build_content("p", "3.0", "1.0.0", source = source),
-        make_dart_library_build_content("p", [], "3.0", source = source),
-        make_dart_library_build_content("test", [], "3.0", source = source),
     ]:
         asserts.true(env, target in content, content)
 
@@ -166,7 +163,6 @@ package_metadata(
     )
     for content in [
         make_pub_member_build_content("p", "3.0", "1.0.0"),
-        make_dart_library_build_content("p", [], "3.0"),
     ]:
         asserts.true(env, "\npackage_metadata(" not in content and "package_metadata.bzl" not in content, content)
         asserts.true(env, "\ndart_package_metadata(" in content and "repository =" not in content, content)
@@ -179,7 +175,6 @@ package_metadata(
     asserts.equals(env, struct(loads = 'load("@rules_dart//dart/pub:fetched_package_metadata.bzl", "fetched_path_package_metadata")\n', target = "", repo_file = ""), pub_package_identity(path))
     for content in [
         make_pub_member_build_content("p", "3.0", "1.0.0", source = path),
-        make_dart_library_build_content("p", [], "3.0", source = path),
     ]:
         asserts.true(env, "\npackage_metadata(" not in content and "//rules:package_metadata.bzl" not in content, content)
         asserts.true(env, "\nfetched_path_package_metadata(\n" in content, content)

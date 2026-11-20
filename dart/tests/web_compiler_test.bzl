@@ -5,16 +5,12 @@ compiler writes under the same `bin` directory as the test itself, and one
 configured for a compiler writes under another.
 """
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//dart:providers.bzl", "DartAnalyzableInfo", "DartInfo")
 load("//dart:utils.bzl", "web_platform_config_settings")
 
 # buildifier: disable=bzl-visibility
 load("//dart/private:runtime.bzl", "web_platform_transition", "web_platforms_transition")
-
-# buildifier: disable=bzl-visibility
-load("//dart/pub/private:build_content.bzl", "make_dart_library_build_content")
-load(":small_suite.bzl", "small_unittest_suite")
 
 _VARIANT = "dart/tests/web_compiler_fixture/%s/lib/variant.dart"
 
@@ -244,24 +240,6 @@ web_only_test = analysistest.make(
         "web_platforms": attr.label_list(),
     },
 )
-
-def _pub_libraries_are_independent_test_impl(ctx):
-    env = unittest.begin(ctx)
-    for name in ["glyphs", "test"]:
-        content = make_dart_library_build_content(name, [], "3.13")
-        asserts.true(
-            env,
-            "    runtime_independent = True,\n" in content,
-            "a pub package's dart_library must be marked compiler-independent: %s" % content,
-        )
-    return unittest.end(env)
-
-# Every pub spoke, and rules_flutter's, which use the same generator, is built
-# once whatever the web compiler.
-_pub_libraries_are_independent_test = unittest.make(_pub_libraries_are_independent_test_impl)
-
-def web_compiler_test_suite(name):
-    small_unittest_suite(name, _pub_libraries_are_independent_test)
 
 def _wrong_platform_test_impl(ctx):
     env = analysistest.begin(ctx)

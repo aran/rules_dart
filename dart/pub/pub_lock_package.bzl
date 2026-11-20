@@ -1,4 +1,4 @@
-"""Repository rules that fetch a single pub package: a locked one, or a `pub.package()`.
+"""Repository rules that fetch a single pub package, and the helpers another pub extension builds with.
 
 Each hosted, git or built-from-pubspec path package gets its own source
 repository (spoke), holding its files and the facts it states about itself as
@@ -18,75 +18,68 @@ dependencies its pubspec states, so that planning finds a cycle through it.
 The two rules serving a `path` package read this machine's files, so both are
 `local`, as `local_repository` is: `bazel vendor` leaves them out.
 
-Also re-exports public Starlark helpers for other Bazel rule sets (notably
-rules_flutter's `flutter_pub_package`, the `flutter pub get` analog):
-`pub_archive_files` and `pub_git_files` fetch a hosted or git package into a
-repository of its own, which `link_pub_files` (naming it by `pub_files_label`)
-links into a repository that builds it, and `pub_files_fetched` reads what
-it fetched;
-`fetch_pub_archive` (with `check_pub_archive_sha256`) fetches a hosted package
-`fetch_pub_git` (with `check_pub_git_resolved_ref`) a git package and
-`link_pub_path` serves a path package's directory exactly as rules_dart's own
-pub rules do, `is_relative_git_url` says whether a lock's
-git `url` is relative to the lock (only then does the package depend on it),
-`find_pub_license_file` finds a package's
-license file as `flutter build` does, and `make_dart_library_build_content` emits the
-same `dart_package_metadata` and `dart_library` shape for non-plugin packages.
-`pub_hosted_purl` and `pub_git_purl` give a fetched package's purl, which
-an SBOM lists. `pub_hosted_source`, `pub_git_source` and `pub_path_source` give
-a package's source: what it was fetched as, its fetched identity, and its purl
-if it has one, which `make_package_metadata_content` and the other generators
-take whole. `pub_package_identity` gives the loads a source's declaration needs
-and, for a purl, the `package_metadata` target and `REPO.bazel` that state it
-for the whole repository, as Bazel's supply-chain metadata expects of a
-repository fetched from a registry.
+What follows is for another pub extension (rules_flutter's `flutter_pub`), so
+that it decides, fetches and states each package as `pub` does.
 
-A second pub extension decides what serves each package of its locks as
-`pub.from_lock` does, with `plan_pub_locks`: given every module's parsed
-locks, it says which entry of each package is built, which packages a target
-serves, which are built from their pubspec or ignored, the version of each
-hosted package, and every refusal, all as values. A package the extension
-supplies itself (the Flutter SDK's) is named by the function it passes. The
-pieces it is made of stay exported for such an extension's other needs:
-`pub_lock_mapping_error` checks how a tag maps one lock's packages,
-`pub_lock_entry` reads a package of a lock, and `pub_lock_disagreement_errors`
-compares the entries a package has across locks. `root_only_settings` reads
-the root-only statements of an extension's `settings` tag and ignored hooks,
-and `pub_cycle_plan.bzl`'s `plan_cycles` its `cycle` declarations. `pub_lock_path_directory` finds a `path` package's directory from the
-lock and the entry's `path`, as `pub_lock_path_package` does, wherever it is,
-and `pub_lock_path_source` gives its source. A lock may name a directory
-outside its repository, by an absolute path or one leaving it. A repository
-serving a `path` package, wherever it is, is `local = True`.
-`pub_lock_resolved_pubspec` records the dependencies of a `path` package
-`resolve` maps, which `read_pubspec_dependencies` (`pub_graph.bzl`) reads, and
-why its pubspec cannot be planned with, if it cannot, which
-`read_pubspec_refusal` reads: a library repository reaching the package fails
-its build with that message instead of planning it as having no dependencies.
+Deciding. `plan_pub_locks`, given every module's parsed locks, says which entry
+of each package is built, which packages a target serves, which are built from
+their pubspec or ignored, the version of each hosted package, and every
+refusal, all as values. A package the extension supplies itself (the Flutter
+SDK's) is named by the function it passes. Its pieces stay exported for the
+extension's other needs: `pub_lock_mapping_error` checks how a tag maps one
+lock's packages, `pub_lock_entry` reads a package of a lock,
+`pub_lock_disagreement_errors` compares the entries a package has across
+locks, and `published_by_rules_dart` names the packages rules_dart publishes.
+`root_only_settings` reads the root-only statements of an extension's
+`settings` tag and ignored hooks, and `pub_cycle_plan.bzl`'s `plan_cycles` its
+`cycle` declarations.
+
+Fetching. `pub_archive_files` and `pub_git_files` fetch a hosted or git
+package into a repository of its own, which `link_pub_files` (naming it by
+`pub_files_label`) links into a repository that builds it, and
+`pub_files_fetched` reads what it fetched. `link_pub_path` serves a path
+package's directory, `pub_lock_path_directory` finds it from the lock and the
+entry's `path`, wherever it is, and `pub_lock_path_source` gives its source.
+A lock may name a directory outside its repository, by an absolute path or
+one leaving it; a repository serving a `path` package, wherever it is, is
+`local = True`. `pub_lock_resolved_pubspec` records the dependencies of a
+`path` package `resolve` maps, which `read_pubspec_dependencies`
+(`pub_graph.bzl`) reads, and why its pubspec cannot be planned with, if it
+cannot, which `read_pubspec_refusal` reads: a library repository reaching the
+package fails its build with that message instead of planning it as having no
+dependencies.
+
+Stating. `find_pub_license_file` finds a package's license file as
+`flutter build` does. `pub_hosted_purl` and `pub_git_purl` give a fetched
+package's purl, which an SBOM lists. `pub_hosted_source`, `pub_git_source` and
+`pub_path_source` give a package's source: what it was fetched as, its
+fetched identity, and its purl if it has one, which
+`make_package_metadata_content` takes whole. `pub_package_identity` gives the
+loads a source's declaration needs (`fetched_package_metadata.bzl`) and, for a
+purl, the `package_metadata` target and `REPO.bazel` that state it for the
+whole repository, as Bazel's supply-chain metadata expects of a repository
+fetched from a registry.
 """
 
 load("//dart/pub:pub_graph.bzl", "PUBSPEC_DEPENDENCIES", "write_pubspec_dependencies")
 load("//dart/pub:pubspec.bzl", "read_pubspec")
-load("//dart/pub/private:build_content.bzl", _classify_pub_hooks = "classify_pub_hooks", _find_pub_license_file = "find_pub_license_file", _make_dart_library_build_content = "make_dart_library_build_content", _make_package_metadata_content = "make_package_metadata_content", _make_pub_member_build_content = "make_pub_member_build_content", _pub_git_purl = "pub_git_purl", _pub_git_source = "pub_git_source", _pub_hosted_purl = "pub_hosted_purl", _pub_hosted_source = "pub_hosted_source", _pub_package_identity = "pub_package_identity", _pub_path_is_outside = "pub_path_is_outside", _pub_path_source = "pub_path_source")
-load("//dart/pub/private:pub_archive.bzl", _check_pub_archive_sha256 = "check_pub_archive_sha256", _fetch_pub_archive = "fetch_pub_archive")
+load("//dart/pub/private:build_content.bzl", _classify_pub_hooks = "classify_pub_hooks", _find_pub_license_file = "find_pub_license_file", _make_package_metadata_content = "make_package_metadata_content", _make_pub_member_build_content = "make_pub_member_build_content", _pub_git_purl = "pub_git_purl", _pub_git_source = "pub_git_source", _pub_hosted_purl = "pub_hosted_purl", _pub_hosted_source = "pub_hosted_source", _pub_package_identity = "pub_package_identity", _pub_path_is_outside = "pub_path_is_outside", _pub_path_source = "pub_path_source")
 load("//dart/pub/private:pub_files.bzl", "FILES_LOAD", _pub_archive_files = "pub_archive_files", _pub_files_label = "pub_files_label", _pub_git_files = "pub_git_files")
 load("//dart/pub/private:pub_files_names.bzl", "read_files_load")
-load("//dart/pub/private:pub_git.bzl", _check_pub_git_resolved_ref = "check_pub_git_resolved_ref", _fetch_pub_git = "fetch_pub_git", _is_relative_git_url = "is_relative_git_url")
 load("//dart/pub/private:pub_lock_checks.bzl", _pub_lock_disagreement_errors = "pub_lock_disagreement_errors", _pub_lock_entry = "pub_lock_entry", _pub_lock_mapping_error = "pub_lock_mapping_error", _published_by_rules_dart = "published_by_rules_dart")
 load("//dart/pub/private:pub_lock_plan.bzl", _plan_pub_locks = "plan_pub_locks")
-load("//dart/pub/private:pub_path.bzl", _link_pub_path = "link_pub_path", _pub_lock_path_directory = "pub_lock_path_directory", _pub_lock_path_location = "pub_lock_path_location", _pub_lock_path_source = "pub_lock_path_source")
+load("//dart/pub/private:pub_path.bzl", _link_pub_path = "link_pub_path", _pub_lock_path_directory = "pub_lock_path_directory", _pub_lock_path_source = "pub_lock_path_source")
 load("//dart/pub/private:pub_refusal.bzl", "PUBSPEC_REFUSAL", "failing_target", "write_pubspec_refusal", _read_pubspec_refusal = "read_pubspec_refusal")
 load("//dart/pub/private:pub_settings.bzl", _root_only_settings = "root_only_settings")
 
-# Re-export for consumers outside //dart/pub (rules_flutter's
-# flutter_pub_package). Loading the private bzl directly would trip
-# buildifier's bzl-visibility check, so we expose it via this public file.
+# Re-exported for other pub extensions (rules_flutter's): loading the private
+# files directly would trip buildifier's bzl-visibility check.
 plan_pub_locks = _plan_pub_locks
 root_only_settings = _root_only_settings
 published_by_rules_dart = _published_by_rules_dart
 pub_lock_mapping_error = _pub_lock_mapping_error
 pub_lock_entry = _pub_lock_entry
 pub_lock_disagreement_errors = _pub_lock_disagreement_errors
-make_dart_library_build_content = _make_dart_library_build_content
 make_package_metadata_content = _make_package_metadata_content
 find_pub_license_file = _find_pub_license_file
 pub_hosted_purl = _pub_hosted_purl
@@ -94,16 +87,9 @@ pub_git_purl = _pub_git_purl
 pub_hosted_source = _pub_hosted_source
 pub_git_source = _pub_git_source
 pub_path_source = _pub_path_source
-pub_path_is_outside = _pub_path_is_outside
 pub_lock_path_directory = _pub_lock_path_directory
-pub_lock_path_location = _pub_lock_path_location
 pub_lock_path_source = _pub_lock_path_source
 pub_package_identity = _pub_package_identity
-fetch_pub_archive = _fetch_pub_archive
-check_pub_archive_sha256 = _check_pub_archive_sha256
-fetch_pub_git = _fetch_pub_git
-check_pub_git_resolved_ref = _check_pub_git_resolved_ref
-is_relative_git_url = _is_relative_git_url
 link_pub_path = _link_pub_path
 pub_archive_files = _pub_archive_files
 pub_git_files = _pub_git_files

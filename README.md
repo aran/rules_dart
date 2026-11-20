@@ -2459,8 +2459,8 @@ isn't. Only the libraries on the path from a binary to a `select()` like this
 are configured once per compiler, and they run no actions. Pub packages, codegen
 and native code assets go back to the build's own platform, so they are built
 once. A hand-written library that can't reach per-compiler code can say so with
-`runtime_independent = True`, as every pub package does. It is then built once
-too.
+`runtime_independent = True`. It is then built once too, as every pub package
+is.
 
 Rules of other rule sets that build Dart for a web platform use rules_dart's
 transitions (see [Web platforms in your own rules](#web-platforms-in-your-own-rules)).

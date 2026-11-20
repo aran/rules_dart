@@ -1,14 +1,12 @@
-"""The BUILD file shape every pub spoke repository carries.
+"""The BUILD files of a pub package's repositories, and what they state of it.
 
-`pub.package()` and `pub.from_lock()` each materialise a pub.dev package as
-its own repository holding a single `dart_library`. Both emit that target
-through the one generator here, so a field added to the shape reaches both
-paths instead of only the one whose template was edited.
-
-Every spoke's library says `runtime_independent = True`: a pub package
-cannot `select()` on the runtime constraint,
-`@rules_dart//dart/constraints:runtime`, so it is built once however many
-web compilers reach it.
+Every package `pub.package()` or `pub.from_lock()` fetches is two
+repositories: its source repository states what its own files say, as a
+`pub_package_member` (`make_pub_member_build_content`), and its library
+repository which packages it is built with, as a `pub_library`
+(`make_pub_library_build_content`). Another rule set's fetcher
+(rules_flutter's) writes its packages' BUILD files through the same
+generators, so a field added to the shape reaches every fetcher.
 """
 
 load("@package_metadata//purl:purl.bzl", "purl")
@@ -303,8 +301,7 @@ def pub_package_identity(source = None):
     metadata: a `package_metadata` target with the purl, in the BUILD file at
     the repository's root, and a `REPO.bazel` attaching it to every target in
     the repository.
-    `make_dart_library_build_content(source = ...)` and
-    `make_pub_member_build_content(source = ...)` write the BUILD file's part;
+    `make_pub_member_build_content(source = ...)` writes the BUILD file's part;
     a rule set writing its own BUILD file puts `loads` among its loads and
     `target` among its targets, and writes `repo_file`, when not empty, as
     `REPO.bazel`.
@@ -409,9 +406,9 @@ _TEST_RUNNER_LOAD = """\
 load("@rules_dart//dart/pub:pub_library.bzl", "pub_test_runner")
 """
 
-# `package:test`'s spoke also builds the runner `dart_test` runs tests through,
-# from this same package, so the two can never be different versions. Built
-# once here and shared by every test that depends on `package:test`.
+# `package:test`'s library also builds the runner `dart_test` runs tests
+# through, from this same package, so the two can never be different versions.
+# Built once there and shared by every test that depends on `package:test`.
 _TEST_RUNNER_BLOCK = """\
 pub_test_runner(
     name = "test",
@@ -421,7 +418,7 @@ pub_test_runner(
 """.format(library = _TEST_LIBRARY)
 
 def classify_pub_hooks(has_build_hook, has_link_hook, build_hook_handled):
-    """Decides what a pub package's hooks mean for its generated `dart_library`.
+    """Decides what a pub package's hooks mean for its generated package metadata.
 
     A build hook builds native code at `pub get` time, which rules_dart cannot
     run; unless it is replaced by curated `code_assets` or declared irrelevant,
@@ -437,7 +434,7 @@ def classify_pub_hooks(has_build_hook, has_link_hook, build_hook_handled):
 
     Returns:
         `struct(unreplaced_hook, link_hook)`: the paths to pass to
-        `make_dart_library_build_content`, each empty when not applicable.
+        `make_pub_member_build_content`, each empty when not applicable.
     """
     return struct(
         unreplaced_hook = "hook/build.dart" if has_build_hook and not build_hook_handled else "",
@@ -481,92 +478,6 @@ def find_pub_license_file(rctx):
         if not p.is_dir
     ])
 
-def make_dart_library_build_content(name, deps, language_version, code_assets = [], build_hook = "", version = "", link_hook = "", license_file = "", source = None):
-    """Generate the BUILD.bazel content for a single `dart_library` spoke.
-
-    The shape — a `dart_package_metadata` stating the package's facts, and a
-    `dart_library` naming it with `srcs = glob(["lib/**/*.dart"], allow_empty = True)`,
-    the non-Dart remainder of `lib/` as `resources`, public visibility and an
-    optional deps block — is the canonical pub-spoke layout. Resource-only and Swift-only/Kotlin-only Flutter platform
-    packages produce empty source globs but must still resolve as labels, hence
-    `allow_empty`.
-
-    The two globs partition `lib/` rather than covering only the Dart half of
-    it. A published package's `lib/` is addressable as `package:<name>/<path>`
-    whatever the extension, so a spoke that keeps only `*.dart` is a package
-    with pieces missing — `dwds` without the client JavaScript it serves,
-    `lints` without the YAML every `analysis_options.yaml` includes. Whatever
-    a future package ships lands in one of the two globs, so nothing is
-    dropped for being unanticipated.
-
-    Args:
-        name: The package's name, also the library's target name.
-        deps: List of fully-qualified Bazel label strings for sibling spokes
-            (e.g. `"@hub__dep//:dep"`). Pass an empty list for no deps.
-        language_version: Dart language version string (e.g. `"3.0"`),
-            usually the `language_version` that `read_pubspec` returns.
-        code_assets: List of `dart_code_asset` label strings replacing this
-            package's `hook/build.dart` output. Attaching them here rather
-            than at the consuming binary is what makes them propagate: they
-            become part of the package's own metadata.
-        build_hook: Package-relative path of the package's build hook
-            (`hook/build.dart`) when it must be accounted for, or empty when
-            it has none or it is declared irrelevant. Without `code_assets`
-            replacing it, a consuming binary fails with an explanation
-            instead of at runtime.
-        version: The resolved package version this spoke was fetched at, or
-            empty.
-        link_hook: Package-relative path of the package's link hook
-            (`hook/link.dart`), or empty.
-        license_file: Package-relative path of the package's license file
-            (`find_pub_license_file()`), or empty.
-        source: Where the package came from
-            (`make_package_metadata_content`); its purl is also stated on a
-            `package_metadata` target, which the repository's `REPO.bazel`
-            (`pub_package_identity(source).repo_file`) attaches to every
-            target. None for a package no fetcher states. A spoke that omits
-            it is not taken for another fetcher's copy of the package: a
-            program reaching both fails, as for two packages sharing a name.
-
-    Returns:
-        BUILD.bazel content as a string.
-    """
-    identity = pub_package_identity(source)
-    library = make_package_metadata_content(
-        name,
-        language_version,
-        version = version,
-        code_assets = code_assets,
-        build_hook = build_hook,
-        link_hook = link_hook,
-        license_file = license_file,
-        source = source,
-    ) + identity.target + """
-dart_library(
-    name = "{target}",
-    srcs = glob(["lib/**/*.dart"], allow_empty = True),
-{deps}    package = ":{metadata}",
-    resources = glob(
-        ["lib/**"],
-        exclude = ["lib/**/*.dart"],
-        allow_empty = True,
-    ),
-    runtime_independent = True,
-    visibility = ["{visibility}"],
-)
-""".format(
-        # `package:test` keeps its public name for the target that carries the
-        # runner beside it; see `_TEST_RUNNER_BLOCK`.
-        target = _TEST_LIBRARY if name == "test" else name,
-        deps = _list_block("deps", deps),
-        metadata = _METADATA_TARGET,
-        visibility = "//visibility:private" if name == "test" else "//visibility:public",
-    )
-    loads = 'load("@rules_dart//dart:defs.bzl", "dart_library")\n' + identity.loads
-    if name != "test":
-        return loads + "\n" + library
-    return loads + _TEST_RUNNER_LOAD + "\n" + library + "\n" + _TEST_RUNNER_BLOCK
-
 _PUB_LIBRARY_LOAD = 'load("@rules_dart//dart/pub:pub_library.bzl", "{rule}")\n'
 
 def _list_block(attr, items):
@@ -583,8 +494,15 @@ def make_pub_member_build_content(name, language_version, version, code_assets =
     It states what the package's own archive says — its files, language
     version, hooks — and nothing about other packages: which packages it is
     built with is its library repository's to decide
-    (`make_pub_library_build_content`). The two globs partition `lib/`, as
-    `make_dart_library_build_content`'s do.
+    (`make_pub_library_build_content`).
+
+    The two globs partition `lib/` rather than covering only the Dart half of
+    it. A published package's `lib/` is addressable as `package:<name>/<path>`
+    whatever the extension, so a member that kept only `*.dart` would be a
+    package with pieces missing: `dwds` without the client JavaScript it
+    serves, `lints` without the YAML every `analysis_options.yaml` includes.
+    Resource-only packages give empty globs and must still be labels, hence
+    `allow_empty`.
 
     Args:
         name: The package name, also the target's.
@@ -594,8 +512,12 @@ def make_pub_member_build_content(name, language_version, version, code_assets =
         unreplaced_hook: Its unreplaced build hook's path, or "".
         link_hook: `hook/link.dart` if it has one, or "".
         license_file: Its license file (`find_pub_license_file()`), or "".
-        source: Where it came from, as for
-            `make_dart_library_build_content`, or None.
+        source: Where it came from (`pub_hosted_source`, `pub_git_source`,
+            `pub_path_source`), whose purl is also stated on a
+            `package_metadata` target that the repository's `REPO.bazel`
+            (`pub_package_identity(source).repo_file`) attaches to every
+            target; or None for a package no fetcher states, which is not
+            taken for another fetcher's copy of the package.
 
     Returns:
         BUILD.bazel content.
@@ -633,8 +555,8 @@ def make_pub_library_build_content(name, members = [], deps = [], owner = ""):
     The package's dependency cycle (pub allows one; Bazel does not) is built as
     one `pub_library` in the library repository of its first package, by name;
     every other package of the cycle aliases it. A package in no cycle is a
-    cycle of one. `package:test`'s also builds the runner `dart_test` uses, as
-    `make_dart_library_build_content` does.
+    cycle of one. `package:test`'s also builds the runner `dart_test` uses,
+    from this same package, whether it builds the cycle or aliases it.
 
     Args:
         name: The package name.
