@@ -563,6 +563,7 @@ bzl_library(
     deps = [
         ":toolchain_selection",
         ":toolchains_repo",
+        "//dart:digest",
     ],
 )
 
@@ -668,12 +669,14 @@ bzl_library(
     name = "sdk_fetch",
     srcs = ["sdk_fetch.bzl"],
     visibility = ["//dart:__subpackages__"],
+    deps = ["//dart:digest"],
 )
 
 bzl_library(
     name = "toolchain_selection",
     srcs = ["toolchain_selection.bzl"],
     visibility = ["//dart:__subpackages__"],
+    deps = ["//dart:digest"],
 )
 
 bzl_library(

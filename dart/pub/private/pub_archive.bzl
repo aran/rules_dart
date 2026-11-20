@@ -6,6 +6,8 @@ Every repository that materialises a hosted pub package fetches through
 is fetched and laid out the same way whichever rule asks for it.
 """
 
+load("//dart:digest.bzl", "digest_problem", "pinned_sha256")
+
 visibility("//dart/...")
 
 _ARCHIVE = "_pub_archive.tar.gz"
@@ -63,24 +65,6 @@ def tar_entry_leaves_package(entry):
         return True
     return ".." in entry.replace("\\", "/").split("/")
 
-_HEX = "0123456789abcdef"
-
-def is_pub_sha256(sha256):
-    """Whether `sha256` is a digest as pubspec.lock records one: 64 lowercase hex digits.
-
-    Args:
-        sha256: The digest as declared.
-
-    Returns:
-        True for exactly 64 characters of `0-9a-f`.
-    """
-    if len(sha256) != 64:
-        return False
-    for ch in sha256.elems():
-        if ch not in _HEX:
-            return False
-    return True
-
 def pub_archive_sha256_error(package_name, version, sha256, declared_in, rewrite = None, base_url = "https://pub.dev"):
     """Why `sha256` does not pin the package's archive, or None when it does.
 
@@ -105,7 +89,7 @@ def pub_archive_sha256_error(package_name, version, sha256, declared_in, rewrite
     Returns:
         The message, or None for a digest of the shape pubspec.lock records.
     """
-    if is_pub_sha256(sha256):
+    if not digest_problem(sha256):
         return None
     if rewrite:
         remedy = ("Re-resolve the lock, from the root of the workspace that holds it, " +
@@ -230,7 +214,7 @@ def fetch_pub_archive(rctx, package_name, version, sha256, base_url = "https://p
         name = package_name,
         version = version,
     )
-    rctx.download(url = url, output = _ARCHIVE, sha256 = sha256)
+    rctx.download(url = url, output = _ARCHIVE, sha256 = pinned_sha256(url, sha256))
     env = {"LC_ALL": _UTF8_LOCALE_MACOS if rctx.os.name.lower().startswith("mac") else _UTF8_LOCALE}
 
     def run(args, what):

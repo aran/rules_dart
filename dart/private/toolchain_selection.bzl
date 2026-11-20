@@ -1,5 +1,7 @@
 """Picks one Dart SDK version per toolchain name from the versions modules request."""
 
+load("//dart:digest.bzl", "digest_problem")
+
 visibility("//dart/...")
 
 # The oldest Dart SDK rules_dart builds with. Its own tools are compiled by the
@@ -8,8 +10,6 @@ visibility("//dart/...")
 MINIMUM_SDK_VERSION = "3.13.0"
 
 _IDENTIFIER_CHARACTERS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-"
-
-_COMMIT_CHARACTERS = "0123456789abcdef"
 
 def _is_number(text):
     return text.isdigit() and (text == "0" or text[0] != "0")
@@ -56,9 +56,9 @@ def edge_commit(version):
       The commit for `<release>-edge.<40 hex digits>`, else None.
     """
     parts = version.partition("-")[2].split(".")
-    if len(parts) != 2 or parts[0] != "edge" or len(parts[1]) != 40:
+    if len(parts) != 2 or parts[0] != "edge" or digest_problem(parts[1], 40):
         return None
-    return parts[1] if not [c for c in parts[1].elems() if c not in _COMMIT_CHARACTERS] else None
+    return parts[1]
 
 def is_published_version(version):
     """Whether the Dart archive names a build this way.

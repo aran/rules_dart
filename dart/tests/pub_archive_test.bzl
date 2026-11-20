@@ -8,26 +8,29 @@ names reach outside the package is refused before extraction.
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 
 # buildifier: disable=bzl-visibility
-load("//dart/pub/private:pub_archive.bzl", "is_pub_sha256", "pub_archive_sha256_error", "tar_entry_leaves_package")
+load("//dart/pub/private:pub_archive.bzl", "pub_archive_sha256_error", "tar_entry_leaves_package")
 load(":small_suite.bzl", "small_unittest_suite")
 
 _GOOD = "e1b7f9cbf0f4a1c3e3d2b5a6978c0d1e2f3a4b5c6d7e8f90123456789abcdef0"
 
+def _pins(sha256):
+    return pub_archive_sha256_error("path", "1.9.1", sha256, "pub.package()") == None
+
 def _accepts_lock_digests_test_impl(ctx):
     env = unittest.begin(ctx)
-    asserts.true(env, is_pub_sha256(_GOOD), "64 lowercase hex digits")
-    asserts.true(env, is_pub_sha256("0" * 64), "all zeros is still the right shape")
+    asserts.true(env, _pins(_GOOD), "64 lowercase hex digits")
+    asserts.true(env, _pins("0" * 64), "all zeros is still the right shape")
     return unittest.end(env)
 
 def _refuses_other_shapes_test_impl(ctx):
     env = unittest.begin(ctx)
-    asserts.false(env, is_pub_sha256(""), "blank")
-    asserts.false(env, is_pub_sha256(_GOOD[:63]), "one digit short")
-    asserts.false(env, is_pub_sha256(_GOOD + "0"), "one digit long")
-    asserts.false(env, is_pub_sha256(_GOOD.upper()), "uppercase hex")
-    asserts.false(env, is_pub_sha256(_GOOD[:63] + "g"), "a non-hex digit")
-    asserts.false(env, is_pub_sha256(" " + _GOOD[1:]), "a space")
-    asserts.false(env, is_pub_sha256("sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="), "an SRI string")
+    asserts.false(env, _pins(""), "blank")
+    asserts.false(env, _pins(_GOOD[:63]), "one digit short")
+    asserts.false(env, _pins(_GOOD + "0"), "one digit long")
+    asserts.false(env, _pins(_GOOD.upper()), "uppercase hex")
+    asserts.false(env, _pins(_GOOD[:63] + "g"), "a non-hex digit")
+    asserts.false(env, _pins(" " + _GOOD[1:]), "a space")
+    asserts.false(env, _pins("sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="), "an SRI string")
     return unittest.end(env)
 
 def _sha256_error_test_impl(ctx):

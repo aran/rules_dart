@@ -249,10 +249,17 @@ alias(
 )
 
 bzl_library(
+    name = "digest",
+    srcs = ["digest.bzl"],
+    visibility = ["//visibility:public"],
+)
+
+bzl_library(
     name = "repositories",
     srcs = ["repositories.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        ":digest",
         "//dart/private:dart_package_metadata",
         "//dart/private:http_archive",
         "//dart/private:local_sdk",

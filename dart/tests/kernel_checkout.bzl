@@ -12,6 +12,7 @@ a repository rule that has a root `BUILD.bazel` of its own, as rules_flutter's
 `flutter_engine_out_dirs` does.
 """
 
+load("//dart:digest.bzl", "pinned_sha256")
 load("//dart:repositories.bzl", "dart_analyzer_source", "dart_kernel_source", "fetch_dart_analyzer_source", "fetch_dart_kernel_source")
 load("//dart/private:versions.bzl", "SOURCE_VERSIONS")
 
@@ -23,11 +24,8 @@ _UNSERVED_SHA256 = "f9cdd43f4c05d7f8cbd1caea31e3505d1f81c489d008c063c7bc02836484
 
 def _files_impl(rctx):
     archive = "sdk.tar.gz"
-    rctx.download(
-        url = "https://github.com/dart-lang/sdk/archive/refs/tags/%s.tar.gz" % _VERSION,
-        output = archive,
-        sha256 = SOURCE_VERSIONS[_VERSION],
-    )
+    url = "https://github.com/dart-lang/sdk/archive/refs/tags/%s.tar.gz" % _VERSION
+    rctx.download(url = url, output = archive, sha256 = pinned_sha256(url, SOURCE_VERSIONS[_VERSION]))
     for package in ["kernel", "analyzer", "linter", "_fe_analyzer_shared"]:
         rctx.extract(
             archive,

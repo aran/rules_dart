@@ -31,6 +31,7 @@ The result depends only on the lock entry, so a rule calling this can return
 host.
 """
 
+load("//dart:digest.bzl", "digest_problem")
 load("//dart/pub/private:pub_archive.bzl", "drop_escaping_links")
 
 visibility("//dart/...")
@@ -39,28 +40,11 @@ visibility("//dart/...")
 # behave as this asks.
 MIN_GIT_VERSION = (2, 14)
 
-_HEX = "0123456789abcdef"
 _DIGITS = "0123456789"
 _SCHEME = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-"
 
 # Scratch space inside the repository, removed before the fetch returns.
 _SCRATCH = "_pub_git_fetch"
-
-def is_git_commit_id(ref):
-    """Whether `ref` is a full commit id as git writes one: 40 lowercase hex digits.
-
-    Args:
-        ref: The `resolved-ref` as the lock states it.
-
-    Returns:
-        True for exactly 40 characters of `0-9a-f`.
-    """
-    if len(ref) != 40:
-        return False
-    for ch in ref.elems():
-        if ch not in _HEX:
-            return False
-    return True
 
 def pub_git_resolved_ref_error(package_name, version, resolved_ref, declared_in, rewrite = None):
     """Why `resolved_ref` does not pin one commit, or None when it does.
@@ -81,7 +65,7 @@ def pub_git_resolved_ref_error(package_name, version, resolved_ref, declared_in,
     Returns:
         The message, or None for a full commit id.
     """
-    if is_git_commit_id(resolved_ref):
+    if not digest_problem(resolved_ref, 40):
         return None
     return ("The git package \"{name}\" {version} (in {where}) is locked at resolved-ref " +
             "\"{ref}\", which is not a full commit id (40 lowercase hex digits), so it " +

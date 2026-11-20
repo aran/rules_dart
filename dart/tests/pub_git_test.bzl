@@ -7,29 +7,32 @@ resolves it, by a git new enough to do what the fetch asks of it.
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 
 # buildifier: disable=bzl-visibility
-load("//dart/pub/private:pub_git.bzl", "fetch_unset_vars", "git_fetch_url", "is_git_commit_id", "is_relative_git_url", "parse_git_version", "pub_git_resolved_ref_error")
+load("//dart/pub/private:pub_git.bzl", "fetch_unset_vars", "git_fetch_url", "is_relative_git_url", "parse_git_version", "pub_git_resolved_ref_error")
 load(":small_suite.bzl", "small_unittest_suite")
 
 _SHA = "0123456789abcdef0123456789abcdef01234567"
 
+def _pins(ref):
+    return pub_git_resolved_ref_error("foo", "1.0.0", ref, "//:pubspec.lock") == None
+
 def _accepts_full_commit_ids_test_impl(ctx):
     env = unittest.begin(ctx)
-    asserts.true(env, is_git_commit_id(_SHA), "40 lowercase hex digits")
-    asserts.true(env, is_git_commit_id("f" * 40), "all one digit")
+    asserts.true(env, _pins(_SHA), "40 lowercase hex digits")
+    asserts.true(env, _pins("f" * 40), "all one digit")
     return unittest.end(env)
 
 def _refuses_anything_else_test_impl(ctx):
     env = unittest.begin(ctx)
-    asserts.false(env, is_git_commit_id(""), "blank")
-    asserts.false(env, is_git_commit_id("main"), "a branch")
-    asserts.false(env, is_git_commit_id("v1.2.3"), "a tag")
-    asserts.false(env, is_git_commit_id("HEAD"), "a symbolic ref")
-    asserts.false(env, is_git_commit_id(_SHA[:7]), "an abbreviated id")
-    asserts.false(env, is_git_commit_id(_SHA[:39]), "one digit short")
-    asserts.false(env, is_git_commit_id(_SHA + "0"), "one digit long")
-    asserts.false(env, is_git_commit_id(_SHA.upper()), "uppercase hex")
-    asserts.false(env, is_git_commit_id(_SHA + _SHA[:24]), "a SHA-256 repository's id")
-    asserts.false(env, is_git_commit_id(_SHA[:39] + "g"), "a non-hex digit")
+    asserts.false(env, _pins(""), "blank")
+    asserts.false(env, _pins("main"), "a branch")
+    asserts.false(env, _pins("v1.2.3"), "a tag")
+    asserts.false(env, _pins("HEAD"), "a symbolic ref")
+    asserts.false(env, _pins(_SHA[:7]), "an abbreviated id")
+    asserts.false(env, _pins(_SHA[:39]), "one digit short")
+    asserts.false(env, _pins(_SHA + "0"), "one digit long")
+    asserts.false(env, _pins(_SHA.upper()), "uppercase hex")
+    asserts.false(env, _pins(_SHA + _SHA[:24]), "a SHA-256 repository's id")
+    asserts.false(env, _pins(_SHA[:39] + "g"), "a non-hex digit")
     return unittest.end(env)
 
 def _resolved_ref_error_test_impl(ctx):

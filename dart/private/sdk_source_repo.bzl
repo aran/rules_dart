@@ -4,7 +4,8 @@
 tree laid out as a checkout, the packages a tool is built on and the tool. They
 hold links and generated BUILD files, so what they load does not matter to
 Bazel's repository contents cache: the bytes of a release's source are in the
-repository `dart_source_packages` makes (`sdk_fetch.bzl`), which loads nothing.
+repository `dart_source_packages` makes (`sdk_fetch.bzl`), which loads only the
+digest check.
 """
 
 load("//dart/private:toolchain_selection.bzl", "edge_commit")

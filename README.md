@@ -3147,7 +3147,9 @@ dart.release(
 ```
 
 Give only what your builds need. Each missing checksum stops just the build that
-needs the file, and the error gives the file's URL and the attribute to add. If
+needs the file, and the error gives the file's URL and the attribute to add. A
+checksum is 64 lowercase hex digits; an empty or malformed one is an error, as
+Bazel would otherwise download the file unchecked. If
 two names declare the same release with the same checksums, they share what is
 downloaded. The
 Dart archive publishes the checksum of each SDK archive and `gen_snapshot` beside
@@ -3615,6 +3617,18 @@ means: `error` is pub's message, naming the package, or None, and `pubspec` then
 has the `name`, `dependencies`, `sdk_constraint` and `language_version`, and the
 whole document as `fields`. rules_dart's own repositories still fetch for a
 package pub refuses, and only a build using the package fails, with that message.
+
+### Checking a download's digest
+
+To Bazel's downloader an empty `sha256` means "do not check". Pass each digest a
+repository rule downloads by through `pinned_sha256(artifact, sha256)`, from
+`@rules_dart//dart:digest.bzl`, as rules_dart's own rules do: it returns the
+digest when it is 64 lowercase hex digits and otherwise fails, naming the
+artifact, before any request is made. `digest_problem(digest, length = 64)`
+says what is wrong with one, or returns None. The file loads nothing, so it
+adds nothing else to the files Bazel's repository cache keys your rule by.
+`bazel run @overhead//downloads:check` checks that every download in your
+`.bzl` files goes through it (overhead's README).
 
 ### A platform that bundles Dart
 

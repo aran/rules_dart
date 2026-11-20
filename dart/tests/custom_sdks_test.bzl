@@ -24,8 +24,8 @@ def _module(name = "root", is_root = True, release = [], custom_sdk = [], checko
         tags = struct(release = release, custom_sdk = custom_sdk, checkout = checkout, use_sdk = use_sdk),
     )
 
-def _release(name = "next", dart_version = "3.15.0", sdk_sha256 = {}, cross_tools_sha256 = {}):
-    return struct(name = name, dart_version = dart_version, sdk_sha256 = sdk_sha256, cross_tools_sha256 = cross_tools_sha256)
+def _release(name = "next", dart_version = "3.15.0", sdk_sha256 = {}, cross_tools_sha256 = {}, source_sha256 = ""):
+    return struct(name = name, dart_version = dart_version, sdk_sha256 = sdk_sha256, cross_tools_sha256 = cross_tools_sha256, source_sha256 = source_sha256)
 
 def _custom(name = "fork", sdk = None, source = None, cross_tools = {}):
     return struct(name = name, sdk = sdk or {"linux-x64": Label("@fork_linux//:version")}, source = source, cross_tools = cross_tools)
@@ -116,6 +116,44 @@ def _attributes_are_checked_test_impl(ctx):
 
     # The file may sit below the repository's root.
     asserts.equals(env, None, _plan(_module(custom_sdk = [_custom(sdk = {"linux-x64": Label("@x//out/dart-sdk:version")})])).error)
+    return unittest.end(env)
+
+_SHA256 = "e1b7f9cbf0f4a1c3e3d2b5a6978c0d1e2f3a4b5c6d7e8f90123456789abcdef0"
+
+def _a_release_pins_what_it_gives_test_impl(ctx):
+    env = unittest.begin(ctx)
+    asserts.equals(env, None, _plan(_module(release = [_release(
+        sdk_sha256 = {"linux-x64": _SHA256},
+        cross_tools_sha256 = {"dartaotruntime_linux_x64": _SHA256},
+        source_sha256 = _SHA256,
+    )])).error)
+
+    # An empty digest is the downloader's "do not check".
+    _refused(
+        env,
+        _plan(_module(release = [_release(sdk_sha256 = {"linux-x64": ""})])),
+        'dart.release(name = "next") gives `sdk_sha256["linux-x64"] = ""`, which is no SHA-256: it is empty.',
+        "`<file>.sha256sum`",
+        "leave the host linux-x64 out",
+    )
+    _refused(
+        env,
+        _plan(_module(release = [_release(cross_tools_sha256 = {"dartaotruntime_linux_x64": _SHA256.upper()})])),
+        '`cross_tools_sha256["dartaotruntime_linux_x64"] = "%s"`' % _SHA256.upper(),
+        "not a lowercase hex digit",
+        "leave `dartaotruntime_linux_x64` out",
+    )
+    _refused(
+        env,
+        _plan(_module(release = [_release(source_sha256 = "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=")])),
+        "`source_sha256 = ",
+        "is 51 characters long, not 64",
+        "source archive",
+    )
+
+    # A digest handed to the public macro is used as given, checked; the
+    # pinned table's only when none is.
+    asserts.equals(env, _SHA256, dart_sdk_repo_attrs("3.14.0", "linux-x64", _SHA256)["sha256"])
     return unittest.end(env)
 
 def _prereleases_sort_before_their_release_test_impl(ctx):
@@ -415,6 +453,7 @@ _t6_test = unittest.make(_prereleases_sort_before_their_release_test_impl)
 _t7_test = unittest.make(_requests_are_checked_against_the_sdk_test_impl)
 _t8_test = unittest.make(_toolchains_follow_the_choice_test_impl)
 _t9_test = unittest.make(_no_sdk_name_collides_test_impl)
+_digests_test = unittest.make(_a_release_pins_what_it_gives_test_impl)
 
 def _unsupported_host_fails_the_build_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -430,4 +469,4 @@ def custom_sdks_test_suite(name):
         size = "small",
         target_under_test = "@unsupported_host_toolchains//:unsupported_host",
     )
-    small_unittest_suite(name, _t0_test, _t1_test, _t2_test, _t3_test, _t4_test, _t5_test, _t6_test, _t7_test, _t8_test, _t9_test, _minimum_test, _lacks_test, _checkout_host_test, _toolchain_names_test, _aot_runtime_test, _published_test, _three_numbers_test, _edge_urls_test, _custom_tools_test)
+    small_unittest_suite(name, _t0_test, _t1_test, _t2_test, _t3_test, _t4_test, _t5_test, _t6_test, _t7_test, _t8_test, _t9_test, _minimum_test, _lacks_test, _checkout_host_test, _toolchain_names_test, _aot_runtime_test, _published_test, _three_numbers_test, _edge_urls_test, _custom_tools_test, _digests_test)

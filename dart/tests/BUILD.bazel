@@ -8,6 +8,7 @@ load(":custom_sdks_test.bzl", "custom_sdks_test_suite")
 load(":dart_binary_test.bzl", "dart_binary_test_suite")
 load(":data_asset_test.bzl", "data_asset_test_suite")
 load(":defines_test.bzl", "defines_test_suite")
+load(":digest_test.bzl", "digest_test_suite")
 load(":import_check_test.bzl", "import_check_test_suite")
 load(":library_test.bzl", "library_test_suite")
 load(":license_file_test.bzl", "license_file_test_suite")
@@ -42,6 +43,8 @@ versions_test_suite(name = "versions_test")
 toolchains_test_suite(name = "toolchains_test")
 
 custom_sdks_test_suite(name = "custom_sdks_test")
+
+digest_test_suite(name = "digest_test")
 
 repositories_reproducible_test_suite(name = "repositories_reproducible_test")
 
@@ -161,6 +164,7 @@ bzl_library(
     srcs = ["kernel_checkout.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        "//dart:digest",
         "//dart:repositories",
         "//dart/private:versions",
     ],

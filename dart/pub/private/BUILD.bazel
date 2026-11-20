@@ -20,7 +20,10 @@ bzl_library(
     name = "pub_git",
     srcs = ["pub_git.bzl"],
     visibility = ["//dart/pub:__subpackages__"],
-    deps = [":pub_archive"],
+    deps = [
+        ":pub_archive",
+        "//dart:digest",
+    ],
 )
 
 bzl_library(
@@ -95,6 +98,7 @@ bzl_library(
     name = "pub_archive",
     srcs = ["pub_archive.bzl"],
     visibility = ["//dart/pub:__subpackages__"],
+    deps = ["//dart:digest"],
 )
 
 bzl_library(

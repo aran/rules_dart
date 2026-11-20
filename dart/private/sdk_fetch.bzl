@@ -5,9 +5,12 @@ attributes and by the digest of the `.bzl` file defining its rule, with
 everything that file loads. Were these rules defined beside the code computing
 their attributes, every edit there would store each repository's bytes again.
 
-So this file loads nothing, and must stay that way: what a repository holds is
-decided by its attributes alone, generated files included.
+So this file loads only `digest.bzl`, which loads nothing, and must stay that
+way: what a repository holds is decided by its attributes alone, generated
+files included.
 """
+
+load("//dart:digest.bzl", "pinned_sha256")
 
 visibility("//dart/...")
 
@@ -30,7 +33,7 @@ def dart_fetched_files_impl(repository_ctx):
         repository_ctx.download(
             url = url,
             output = path,
-            sha256 = attr.sha256[path],
+            sha256 = pinned_sha256(url, attr.sha256[path]),
             executable = path in attr.executable,
         )
     repository_ctx.file("BUILD.bazel", attr.build_file_content)
@@ -41,7 +44,7 @@ def dart_fetched_files_impl(repository_ctx):
 def _dart_source_packages_impl(repository_ctx):
     attr = repository_ctx.attr
     archive = "sdk.tar.gz"
-    repository_ctx.download(url = attr.url, output = archive, sha256 = attr.sha256)
+    repository_ctx.download(url = attr.url, output = archive, sha256 = pinned_sha256(attr.url, attr.sha256))
     for package in attr.packages:
         repository_ctx.extract(
             archive,

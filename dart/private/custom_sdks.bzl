@@ -1,5 +1,6 @@
 """Which SDKs the root module declares besides `dart.toolchain`'s, and which the build uses."""
 
+load("//dart:digest.bzl", "digest_problem")
 load(":toolchain_selection.bzl", "is_published_version")
 load(":toolchains_repo.bzl", "PLATFORMS", "cross_tool_basenames")
 
@@ -45,6 +46,22 @@ def _check_cross_tools(declared, attribute, keys):
         )
     return None
 
+def _check_digests(declared, attribute, digests, leave_out):
+    for key in sorted(digests.keys()):
+        problem = digest_problem(digests[key])
+        if problem:
+            return ("{} gives `{}[\"{}\"] = {}`, which is no SHA-256: it {}. Give the 64 " +
+                    "lowercase hex digits the Dart archive publishes beside the file, as " +
+                    "`<file>.sha256sum`, or leave {} out.").format(
+                declared,
+                attribute,
+                key,
+                repr(digests[key]),
+                problem,
+                leave_out.format(key),
+            )
+    return None
+
 def _check_release(tag, declared):
     if not is_published_version(tag.dart_version):
         return ("{} gives `dart_version` {}, which no published Dart SDK has. Name it in full: " +
@@ -55,7 +72,27 @@ def _check_release(tag, declared):
     error = _check_platforms(declared, "sdk_sha256", tag.sdk_sha256.keys())
     if error:
         return error
-    return _check_cross_tools(declared, "cross_tools_sha256", tag.cross_tools_sha256.keys())
+    error = _check_digests(declared, "sdk_sha256", tag.sdk_sha256, "the host {}")
+    if error:
+        return error
+    error = _check_cross_tools(declared, "cross_tools_sha256", tag.cross_tools_sha256.keys())
+    if error:
+        return error
+    error = _check_digests(declared, "cross_tools_sha256", tag.cross_tools_sha256, "`{}`")
+    if error:
+        return error
+
+    # Left empty, `source_sha256` is not given: what is built from the source
+    # then fails, saying what to add.
+    problem = digest_problem(tag.source_sha256) if tag.source_sha256 else None
+    if problem:
+        return ("{} gives `source_sha256 = {}`, which is no SHA-256: it {}. Give the 64 " +
+                "lowercase hex digits of the SHA-256 of the release tag's source archive on GitHub.").format(
+            declared,
+            repr(tag.source_sha256),
+            problem,
+        )
+    return None
 
 def _check_custom_sdk(tag, declared):
     error = _check_platforms(declared, "sdk", tag.sdk.keys())
