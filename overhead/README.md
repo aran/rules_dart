@@ -155,13 +155,16 @@ Throwaway SPOT VMs on Google Cloud, to run a repository's e2e suites on Linux
 or Windows, from `gcloud`'s project and zone (`CLOUDSDK_COMPUTE_ZONE` wins):
 
 ```shell
-bazel run @overhead//vm:create_linux_vm -- <vm-name> [--machine-type=..] [--disk-size=..]
-bazel run @overhead//vm:create_windows_vm -- <vm-name> [--machine-type=..] [--disk-size=..]
+bazel run @overhead//vm:create_linux_vm -- <vm-name> [--machine-type=..] [--disk-size=..] [--max-run-duration=4h]
+bazel run @overhead//vm:create_windows_vm -- <vm-name> [--machine-type=..] [--disk-size=..] [--max-run-duration=4h]
 gcloud compute instances delete <vm-name> --quiet
 ```
 
 Each has a C/C++ toolchain, git and bazelisk, and returns once the VM's
-startup script has finished. A repository that needs more on its VMs calls
+startup script has finished. GCP deletes each VM 4 hours after it started, so
+one whose creator or driver dies part way costs hours rather than days; a
+longer job asks for more with `--max-run-duration=<hours>h`, and there is no
+way to ask for no limit. A repository that needs more on its VMs calls
 `createLinuxVm` or `createWindowsVm` (`vm/lib/create_vm.dart`) from a
 `dart_binary` of its own, with its packages and startup steps.
 

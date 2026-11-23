@@ -15,10 +15,23 @@ import 'dart:io';
 
 import 'gcloud.dart';
 
+/// How long a VM lives unless `--max-run-duration=` says otherwise.
+///
+/// GCP itself deletes the VM when it runs out (`--max-run-duration` with
+/// `--instance-termination-action=DELETE`), so a VM whose creator, or the
+/// agent driving it, dies part way through costs hours rather than days. One
+/// left running once cost about 50 hours of an n2-standard-16 Windows VM.
+const defaultMaxRunDuration = Duration(hours: 4);
+
 /// The command line both creators take: `[vm-name] [--machine-type=<type>]
-/// [--disk-size=<size>]`.
+/// [--disk-size=<size>] [--max-run-duration=<hours>h]`.
 final class CreateArgs {
-  CreateArgs(this.name, this.machineType, this.diskSize);
+  CreateArgs(
+    this.name,
+    this.machineType,
+    this.diskSize, [
+    this.maxRunDuration = defaultMaxRunDuration,
+  ]);
 
   /// Parses [args], defaulting what they leave out. Throws [FormatException].
   factory CreateArgs.parse(
@@ -30,11 +43,14 @@ final class CreateArgs {
     final positional = <String>[];
     var machineType = defaultMachineType;
     var diskSize = defaultDiskSize;
+    var maxRunDuration = defaultMaxRunDuration;
     for (final arg in args) {
       if (arg.startsWith('--machine-type=')) {
         machineType = arg.substring('--machine-type='.length);
       } else if (arg.startsWith('--disk-size=')) {
         diskSize = arg.substring('--disk-size='.length);
+      } else if (arg.startsWith('--max-run-duration=')) {
+        maxRunDuration = _hours(arg.substring('--max-run-duration='.length));
       } else if (arg.startsWith('-')) {
         throw FormatException('unknown option $arg');
       } else {
@@ -48,13 +64,38 @@ final class CreateArgs {
       positional.isEmpty ? defaultName : positional.single,
       machineType,
       diskSize,
+      maxRunDuration,
     );
   }
 
   final String name;
   final String machineType;
   final String diskSize;
+
+  /// When GCP deletes the VM, counted from its start. There is always one: a
+  /// longer job asks for a longer limit, never for none.
+  final Duration maxRunDuration;
 }
+
+/// A whole number of hours, `6h`, as a [Duration] of at least one hour.
+Duration _hours(String value) {
+  final hours = RegExp(r'^(\d+)h$').firstMatch(value)?[1];
+  final n = hours == null ? null : int.parse(hours);
+  if (n == null || n < 1) {
+    throw FormatException(
+      '--max-run-duration=$value: give a whole number of hours, such as '
+      '${defaultMaxRunDuration.inHours + 2}h; a VM always has a limit',
+    );
+  }
+  return Duration(hours: n);
+}
+
+/// The usage line for a creator called [tool] with [machineType] and
+/// [diskSize] as its defaults.
+String _usage(String tool, String machineType, String diskSize) =>
+    'Usage: $tool [vm-name] [--machine-type=$machineType] '
+    '[--disk-size=$diskSize] '
+    '[--max-run-duration=${defaultMaxRunDuration.inHours}h]';
 
 /// What a Linux VM is, beyond the defaults.
 final class LinuxVm {
@@ -127,8 +168,8 @@ Future<void> createLinuxVm(
     );
   } on FormatException catch (e) {
     stderr.writeln(
-      '${e.message}\nUsage: create_linux_vm [vm-name] '
-      '[--machine-type=${vm.machineType}] [--disk-size=${vm.diskSize}]',
+      '${e.message}\n'
+      '${_usage('create_linux_vm', vm.machineType, vm.diskSize)}',
     );
     exit(2);
   }
@@ -171,7 +212,7 @@ Future<void> createLinuxVm(
     }
     await Future<void>.delayed(const Duration(seconds: 10));
   }
-  _ready(name);
+  _ready(name, parsed);
 }
 
 /// What a Windows VM is, beyond the defaults.
@@ -363,8 +404,8 @@ Future<void> createWindowsVm(
     );
   } on FormatException catch (e) {
     stderr.writeln(
-      '${e.message}\nUsage: create_windows_vm [vm-name] '
-      '[--machine-type=${vm.machineType}] [--disk-size=${vm.diskSize}]',
+      '${e.message}\n'
+      '${_usage('create_windows_vm', vm.machineType, vm.diskSize)}',
     );
     exit(2);
   }
@@ -401,7 +442,17 @@ Future<void> createWindowsVm(
   // Sysprep, a reboot and the guest agent come before SSH; it has been seen
   // to take more than 25 minutes on a VM that was healthy soon after.
   await waitForSsh(name, timeout: const Duration(minutes: 30));
-  stdout.writeln('Waiting for the startup script (about 15 minutes) ...');
+  stdout
+    ..writeln('Waiting for the startup script (about 15 minutes) ...')
+    // An agent driving this tool once stopped hearing from this wait and
+    // never checked again, leaving the VM running for two days. Until the
+    // wait is known to be reliable, tell whoever runs it not to rely on it.
+    ..writeln(
+      'This wait has been seen to stop reporting. Check the progress '
+      'yourself every few minutes:\n'
+      '  gcloud compute ssh $name --command '
+      '\'cmd /c "type $windowsStartupMarker & type $windowsStartupProgress"\'',
+    );
   final reason = await waitForWindowsStartup(
     name,
     budget: const Duration(minutes: 30),
@@ -413,7 +464,7 @@ Future<void> createWindowsVm(
     );
     exit(1);
   }
-  _ready(name);
+  _ready(name, parsed);
 }
 
 /// Waits up to [budget] for a Windows VM's startup script, printing the step
@@ -455,6 +506,9 @@ List<String> _common(CreateArgs args, String zone) => [
   // it, which the e2e runner's --remote-cache keeps.
   '--provisioning-model=SPOT',
   '--instance-termination-action=DELETE',
+  // GCP deletes the VM at this age whatever else happens; see
+  // [defaultMaxRunDuration].
+  '--max-run-duration=${args.maxRunDuration.inHours}h',
   // storage-rw: the e2e runner's --remote-cache, a bucket the VMs share.
   '--scopes=default,storage-rw',
 ];
@@ -472,11 +526,18 @@ void _describe(
     ..writeln('  Machine type: ${args.machineType}')
     ..writeln('  Boot disk: ${args.diskSize}')
     ..writeln('  Image: $image')
-    ..writeln('  SPOT: deleted when preempted');
+    ..writeln('  SPOT: deleted when preempted')
+    ..writeln(
+      '  Deleted by GCP after ${args.maxRunDuration.inHours}h '
+      '(--max-run-duration=<hours>h for longer)',
+    );
 }
 
-void _ready(String name) {
+void _ready(String name, CreateArgs args) {
   stdout
-    ..writeln('\n$name is ready. Delete it when done:')
+    ..writeln(
+      '\n$name is ready. GCP deletes it ${args.maxRunDuration.inHours}h '
+      'after it started; delete it sooner when done:',
+    )
     ..writeln('  gcloud compute instances delete $name --quiet');
 }

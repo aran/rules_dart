@@ -26,6 +26,28 @@ void main() {
     );
   });
 
+  test('a VM is deleted after the default limit unless it asks for longer', () {
+    expect(parse([]).maxRunDuration, defaultMaxRunDuration);
+    expect(defaultMaxRunDuration, const Duration(hours: 4));
+    expect(
+      parse(['--max-run-duration=12h']).maxRunDuration,
+      const Duration(hours: 12),
+    );
+  });
+
+  test(
+    'refuses a run duration that would remove the limit or is not hours',
+    () {
+      for (final value in ['0h', 'none', '', '90m', '4', '-1h', '1.5h']) {
+        expect(
+          () => parse(['--max-run-duration=$value']),
+          throwsFormatException,
+          reason: value,
+        );
+      }
+    },
+  );
+
   test('refuses an unknown option or two names', () {
     expect(() => parse(['--windows']), throwsFormatException);
     expect(() => parse(['a', 'b']), throwsFormatException);

@@ -18,7 +18,7 @@ dart_library(
     visibility = ["//visibility:public"],
 )
 
-# bazel run @overhead//vm:create_linux_vm -- [vm-name] [--machine-type=..] [--disk-size=..]
+# bazel run @overhead//vm:create_linux_vm -- [vm-name] [--machine-type=..] [--disk-size=..] [--max-run-duration=4h]
 dart_binary(
     name = "create_linux_vm",
     main = "create_linux_vm.dart",
@@ -26,7 +26,7 @@ dart_binary(
     deps = [":vm"],
 )
 
-# bazel run @overhead//vm:create_windows_vm -- [vm-name] [--machine-type=..] [--disk-size=..]
+# bazel run @overhead//vm:create_windows_vm -- [vm-name] [--machine-type=..] [--disk-size=..] [--max-run-duration=4h]
 dart_binary(
     name = "create_windows_vm",
     main = "create_windows_vm.dart",
