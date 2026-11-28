@@ -94,6 +94,44 @@ void main() {
     });
   });
 
+  group('loadableKernel', () {
+    late Directory dir;
+    late String target;
+    late String link;
+    var linked = true;
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('test_runner_unit_test_');
+      target = '${dir.path}/target.dill';
+      link = '${dir.path}/link.dill';
+      File(target).writeAsStringSync('kernel');
+      try {
+        Link(link).createSync(target);
+      } on FileSystemException {
+        // Windows makes links only for an administrator or in developer mode.
+        linked = false;
+      }
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('on Windows is the link\'s target', () {
+      if (!linked) return markTestSkipped('this host cannot make a link');
+      expect(
+        launcher.loadableKernel(link, windows: true),
+        File(target).resolveSymbolicLinksSync(),
+      );
+    });
+
+    test('elsewhere is the path given', () {
+      if (!linked) return markTestSkipped('this host cannot make a link');
+      expect(launcher.loadableKernel(link, windows: false), link);
+    });
+
+    test('on Windows leaves a path that is not there', () {
+      final missing = '${dir.path}/missing.dill';
+      expect(launcher.loadableKernel(missing, windows: true), missing);
+    });
+  });
+
   group('orderingSeed', () {
     test('is the run\'s DART_TEST_ORDERING_SEED, as set', () {
       expect(launcher.orderingSeed({'DART_TEST_ORDERING_SEED': '7'}), '7');

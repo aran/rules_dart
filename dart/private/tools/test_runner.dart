@@ -65,7 +65,7 @@ Future<void> main(List<String> args) async {
                 .cast<String>(),
             into: scratch.directory('k'),
           )
-        : r.rlocation(config['dill'] as String);
+        : loadableKernel(r.rlocation(config['dill'] as String));
   } on KernelListException catch (e) {
     stderr.writeln('dart_test: $e');
     scratch.delete();
@@ -279,6 +279,16 @@ Map<String, String> childEnvironment(
     if (!key.startsWith('RULES_DART_')) key: value,
   ...runfiles,
 };
+
+/// [path], a kernel in the runfiles tree, as the VM is given it.
+///
+/// On Windows a link in the runfiles tree can pass `MAX_PATH` where its target
+/// does not, and the VM hangs loading the kernel from it, so the VM is given
+/// the target.
+String loadableKernel(String path, {bool? windows}) =>
+    (windows ?? Platform.isWindows) && File(path).existsSync()
+    ? File(path).resolveSymbolicLinksSync()
+    : path;
 
 /// The runner's default per-case timeout: Bazel's own for this test, which
 /// Bazel always sets; `none` only when run outside Bazel.
