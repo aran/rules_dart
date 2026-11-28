@@ -124,7 +124,9 @@ def build_root_cross_tools(exec_platform, target_platform):
 # The name of the SDK every module may request a version of.
 DEFAULT_SDK_NAME = "dart"
 
-_SDK_FLAG = "@rules_dart//dart:sdk"
+_SDK_FLAG = "@rules_dart//dart/toolchains:sdk"
+
+_TARGETS = "//sdk:"
 
 def cross_tool_basenames():
     """The files cross-compilation pairs fetch.
@@ -250,7 +252,7 @@ def _toolchain(name, toolchain_type, toolchain, settings = None, exec_compatible
 
     Args:
         name: The target's name.
-        toolchain_type: The type's name in `@rules_dart//dart`.
+        toolchain_type: The type's name in `@rules_dart//dart/toolchains`.
         toolchain: The label of what it resolves to.
         settings: The label of the setting it needs, if any.
         exec_compatible_with: A list of constraints, or an expression giving one.
@@ -269,7 +271,7 @@ def _toolchain(name, toolchain_type, toolchain, settings = None, exec_compatible
         lines.append('    target_settings = ["%s"],' % settings)
     lines += [
         '    toolchain = "%s",' % toolchain,
-        '    toolchain_type = "@rules_dart//dart:%s",' % toolchain_type,
+        '    toolchain_type = "@rules_dart//dart/toolchains:%s",' % toolchain_type,
         ")",
     ]
     return "\n" + "\n".join(lines) + "\n"
@@ -377,7 +379,7 @@ def _sdk_compiler_toolchains(sdk, parts, unavailable, settings, applies):
 
     def compiler(platform, target = None):
         if unavailable:
-            return ":%sunavailable" % prefix
+            return _TARGETS + prefix + "unavailable"
         host = parts["hosts"][platform]
         cross = parts["cross"][cross_pair(platform, target)] if target else {}
         name = prefix + platform + ("_cross_" + target if target else "") + "_sdk"
@@ -389,7 +391,7 @@ def _sdk_compiler_toolchains(sdk, parts, unavailable, settings, applies):
             return "@%s//:dart_toolchain_cross_%s" % (cross["repo"], target)
         else:
             return "@%s//:dart_toolchain" % host["repo"]
-        return ":" + name
+        return _TARGETS + name
 
     content = ""
 
@@ -433,24 +435,26 @@ def _sdk_compiler_toolchains(sdk, parts, unavailable, settings, applies):
                     exec_compatible_with = PLATFORMS[exec_platform].compatible_with,
                     target_compatible_with = TARGET_PLATFORMS[target_platform].compatible_with,
                 )
-    return "".join(targets.values()) + content
+    return struct(targets = "".join(targets.values()), toolchains = content)
 
 def _sdk_toolchains(sdk, parts, unavailable):
-    """The toolchains of one SDK that hold on every machine."""
+    """One SDK's toolchains and the `//sdk` targets they resolve to."""
     prefix = _sdk_target_prefix(sdk)
     settings = ":%suses" % prefix
     version = parts["version"]
 
-    content = ""
+    targets = ""
     if unavailable:
-        content += sdk_error_target(prefix + "unavailable", unavailable)
-    content += _sdk_compiler_toolchains(
+        targets += sdk_error_target(prefix + "unavailable", unavailable)
+    compilers = _sdk_compiler_toolchains(
         sdk,
         parts,
         unavailable,
         settings,
         lambda platform, target: _shared_toolchain_applies(parts, unavailable, platform, target),
     )
+    targets += compilers.targets
+    content = compilers.toolchains
 
     def tool_toolchains(name, tools, exec_compatible_with = None):
         return "".join([
@@ -460,23 +464,29 @@ def _sdk_toolchains(sdk, parts, unavailable):
 
     # The outline stripper and the summary analyzer of the same SDK.
     if version:
-        content += sdk_tool_toolchains(version, parts["tools"], prefix)
-        return content + tool_toolchains(prefix, ":" + prefix)
+        targets += sdk_tool_toolchains(version, parts["tools"], prefix)
+        return struct(targets = targets, toolchains = content + tool_toolchains(prefix, _TARGETS + prefix))
 
     # Only an SDK's own files say its version. A checkout is this machine's, in
     # a repository reading them.
     if parts.get("host_only"):
-        return content + tool_toolchains(prefix, "@%s_tools//:" % sdk)
+        return struct(targets = targets, toolchains = content + tool_toolchains(prefix, "@%s_tools//:" % sdk))
 
     # Each host's files may say another, so each host's repository has its own.
     for platform, meta in PLATFORMS.items():
         repo = parts["hosts"][platform].get("repo")
         if repo:
             content += tool_toolchains(prefix + platform + "_", "@%s//:" % repo, meta.compatible_with)
-    return content
+    return struct(targets = targets, toolchains = content)
+
+def _sdk_build_content(header, targets):
+    """The `sdk/BUILD.bazel` of a toolchains repository, holding `targets`."""
+    if not targets:
+        return header
+    return header + '\nload("@rules_dart//dart:toolchain.bzl", "dart_analyzer_toolchain", "dart_outline_toolchain", "dart_toolchain")\n' + SDK_ERROR_LOAD + targets
 
 def toolchains_build_content(sdks, default_sdk, unavailable):
-    """The `BUILD.bazel` holding the toolchains of every declared SDK.
+    """The BUILD files holding the toolchains of every declared SDK.
 
     Args:
         sdks: What each SDK is made of, by name: a dict with `version`, empty
@@ -494,7 +504,7 @@ def toolchains_build_content(sdks, default_sdk, unavailable):
         unavailable: Why an SDK cannot be used, by name, for those that cannot.
 
     Returns:
-        The file.
+        Each file's text, by its path in the repository.
     """
     names = sorted(sdks.keys())
     content = """# Generated by toolchains_repo.bzl
@@ -504,13 +514,11 @@ def toolchains_build_content(sdks, default_sdk, unavailable):
 # the flag the one the root module chooses, "{default_sdk}".
 # rules_dart's own MODULE.bazel registers them.
 
-load("@rules_dart//dart:toolchain.bzl", "dart_analyzer_toolchain", "dart_outline_toolchain", "dart_toolchain")
-{error_load}
 config_setting(
     name = "flag_unset",
     flag_values = {{"{flag}": ""}},
 )
-""".format(default_sdk = default_sdk, flag = _SDK_FLAG, error_load = SDK_ERROR_LOAD)
+""".format(default_sdk = default_sdk, flag = _SDK_FLAG)
 
     for sdk in names:
         content += """
@@ -522,8 +530,8 @@ config_setting(
 alias(
     name = "{prefix}uses",
     actual = select({{
-        ":{prefix}chosen": "@rules_dart//dart/private:sdk_always",
-{default}        "//conditions:default": "@rules_dart//dart/private:sdk_never",
+        ":{prefix}chosen": "@rules_dart//dart/toolchains:sdk_always",
+{default}        "//conditions:default": "@rules_dart//dart/toolchains:sdk_never",
     }}),
     visibility = ["@dart_host_toolchains//:__pkg__"],
 )
@@ -531,7 +539,7 @@ alias(
             prefix = _sdk_target_prefix(sdk),
             sdk = sdk,
             flag = _SDK_FLAG,
-            default = '        ":flag_unset": "@rules_dart//dart/private:sdk_always",\n' if sdk == default_sdk else "",
+            default = '        ":flag_unset": "@rules_dart//dart/toolchains:sdk_always",\n' if sdk == default_sdk else "",
         )
 
     # A name no tag declares: an error listing the names, not "no toolchain".
@@ -539,27 +547,31 @@ alias(
 alias(
     name = "uses_undeclared_sdk",
     actual = select({{
-        ":flag_unset": "@rules_dart//dart/private:sdk_never",
-{declared}        "//conditions:default": "@rules_dart//dart/private:sdk_always",
+        ":flag_unset": "@rules_dart//dart/toolchains:sdk_never",
+{declared}        "//conditions:default": "@rules_dart//dart/toolchains:sdk_always",
     }}),
 )
-
-{error}""".format(
+""".format(
         declared = "".join([
-            '        ":{}chosen": "@rules_dart//dart/private:sdk_never",\n'.format(_sdk_target_prefix(sdk))
+            '        ":{}chosen": "@rules_dart//dart/toolchains:sdk_never",\n'.format(_sdk_target_prefix(sdk))
             for sdk in names
         ]),
-        error = sdk_error_target(
-            "undeclared_sdk",
-            "--@rules_dart//dart:sdk names no Dart SDK the root module declares. The declared SDKs are: {}.".format(", ".join(names)),
-        ).lstrip("\n"),
     )
-    content += _toolchain("undeclared_sdk_toolchain", "toolchain_type", ":undeclared_sdk", ":uses_undeclared_sdk")
-    content += _toolchain("undeclared_sdk_exec_tools_toolchain", "exec_tools_toolchain_type", ":undeclared_sdk", ":uses_undeclared_sdk")
+    targets = sdk_error_target(
+        "undeclared_sdk",
+        "--@rules_dart//dart:sdk names no Dart SDK the root module declares. The declared SDKs are: {}.".format(", ".join(names)),
+    )
+    content += _toolchain("undeclared_sdk_toolchain", "toolchain_type", _TARGETS + "undeclared_sdk", ":uses_undeclared_sdk")
+    content += _toolchain("undeclared_sdk_exec_tools_toolchain", "exec_tools_toolchain_type", _TARGETS + "undeclared_sdk", ":uses_undeclared_sdk")
 
     for sdk in names:
-        content += _sdk_toolchains(sdk, sdks[sdk], unavailable.get(sdk))
-    return content
+        written = _sdk_toolchains(sdk, sdks[sdk], unavailable.get(sdk))
+        content += written.toolchains
+        targets += written.targets
+    return {
+        "BUILD.bazel": content,
+        "sdk/BUILD.bazel": _sdk_build_content("# Generated by toolchains_repo.bzl: what the toolchains of //:BUILD.bazel resolve to.\n", targets),
+    }
 
 def _decoded_sdks(repository_ctx):
     return {name: json.decode(parts) for name, parts in repository_ctx.attr.sdks.items()}
@@ -573,11 +585,13 @@ def toolchains_repo_impl(repository_ctx):
     Returns:
         Metadata marking the repository reproducible.
     """
-    repository_ctx.file("BUILD.bazel", toolchains_build_content(
+    files = toolchains_build_content(
         _decoded_sdks(repository_ctx),
         repository_ctx.attr.default_sdk,
         repository_ctx.attr.unavailable,
-    ))
+    )
+    for path, content in files.items():
+        repository_ctx.file(path, content)
     return repository_ctx.repo_metadata(reproducible = True)
 
 def host_toolchains_build_content(host, unsupported, sdks, unavailable):
@@ -597,19 +611,23 @@ def host_toolchains_build_content(host, unsupported, sdks, unavailable):
         unavailable: Why an SDK cannot be used, by name, for those that cannot.
 
     Returns:
-        The file.
+        Each file's text, by its path in the repository: the toolchains in
+        `BUILD.bazel`, and what they resolve to in `sdk/BUILD.bazel`.
     """
     content = "# Generated by dart/private/toolchains_repo.bzl\n"
+    sdk_header = "# Generated by dart/private/toolchains_repo.bzl: what the toolchains of //:BUILD.bazel resolve to.\n"
     if unsupported:
-        content += 'load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")\n' + SDK_ERROR_LOAD
-        content += sdk_error_target("unsupported_host", unsupported)
+        content += 'load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")\n'
         for name, toolchain_type in [
             ("unsupported_host_toolchain", "toolchain_type"),
             ("unsupported_host_exec_tools_toolchain", "exec_tools_toolchain_type"),
         ]:
-            content += _toolchain(name, toolchain_type, ":unsupported_host", exec_compatible_with = "HOST_CONSTRAINTS")
-        return content
-    body = ""
+            content += _toolchain(name, toolchain_type, _TARGETS + "unsupported_host", exec_compatible_with = "HOST_CONSTRAINTS")
+        return {
+            "BUILD.bazel": content,
+            "sdk/BUILD.bazel": _sdk_build_content(sdk_header, sdk_error_target("unsupported_host", unsupported)),
+        }
+    targets = ""
     for sdk in sorted(sdks.keys()):
         if sdk in unavailable:
             continue
@@ -618,35 +636,40 @@ def host_toolchains_build_content(host, unsupported, sdks, unavailable):
         settings = "@dart_toolchains//:%suses" % prefix
         error = parts["hosts"][host].get("error")
         if error:
-            body += sdk_error_target(prefix + "unserved_host", error)
+            targets += sdk_error_target(prefix + "unserved_host", error)
             for suffix, toolchain_type in [("toolchain", "toolchain_type"), ("exec_tools_toolchain", "exec_tools_toolchain_type")]:
-                body += _toolchain(
+                content += _toolchain(
                     prefix + "unserved_host_" + suffix,
                     toolchain_type,
-                    ":%sunserved_host" % prefix,
+                    _TARGETS + prefix + "unserved_host",
                     settings,
                     exec_compatible_with = PLATFORMS[host].compatible_with,
                 )
             continue
-        body += _sdk_compiler_toolchains(
+        compilers = _sdk_compiler_toolchains(
             sdk,
             parts,
             None,
             settings,
             lambda platform, target: _host_toolchain_applies(parts, host, platform, target),
         )
-    if body:
-        content += 'load("@rules_dart//dart:toolchain.bzl", "dart_toolchain")\n' + SDK_ERROR_LOAD + body
-    return content
+        content += compilers.toolchains
+        targets += compilers.targets
+    return {
+        "BUILD.bazel": content,
+        "sdk/BUILD.bazel": _sdk_build_content(sdk_header, targets),
+    }
 
 def _dart_host_toolchains_impl(repository_ctx):
     host = host_platform(repository_ctx.os)
-    repository_ctx.file("BUILD.bazel", host_toolchains_build_content(
+    files = host_toolchains_build_content(
         host,
         None if host else unsupported_host_message(repository_ctx.os),
         _decoded_sdks(repository_ctx),
         repository_ctx.attr.unavailable,
-    ))
+    )
+    for path, content in files.items():
+        repository_ctx.file(path, content)
 
 _SDKS_ATTRS = {
     "sdks": attr.string_dict(doc = "What each SDK is made of, by name, as JSON: see `toolchains_build_content`.", mandatory = True),

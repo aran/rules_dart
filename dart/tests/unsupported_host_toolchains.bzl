@@ -10,7 +10,8 @@ load("//dart/private:toolchains_repo.bzl", "host_toolchains_build_content")
 UNSUPPORTED_HOST_MESSAGE = "This machine has no Dart SDK."
 
 def _unsupported_host_toolchains_impl(rctx):
-    rctx.file("BUILD.bazel", host_toolchains_build_content(None, UNSUPPORTED_HOST_MESSAGE, {}, {}))
+    for path, content in host_toolchains_build_content(None, UNSUPPORTED_HOST_MESSAGE, {}, {}).items():
+        rctx.file(path, content)
 
 unsupported_host_toolchains = repository_rule(
     implementation = _unsupported_host_toolchains_impl,

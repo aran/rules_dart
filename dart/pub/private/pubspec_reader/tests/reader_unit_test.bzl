@@ -69,12 +69,14 @@ def _unsupported_host_test_impl(ctx):
 
     # A build needing Dart stops, saying why; with an SDK there is nothing to register.
     # Only on this machine: another execution platform may still have an SDK.
-    content = host_toolchains_build_content(None, message, {}, {})
-    asserts.true(env, json.encode(message) in content, content)
-    asserts.true(env, 'toolchain_type = "@rules_dart//dart:toolchain_type"' in content, content)
-    asserts.true(env, 'toolchain_type = "@rules_dart//dart:exec_tools_toolchain_type"' in content, content)
+    files = host_toolchains_build_content(None, message, {}, {})
+    content = files["BUILD.bazel"]
+    asserts.true(env, json.encode(message) in files["sdk/BUILD.bazel"], files["sdk/BUILD.bazel"])
+    asserts.true(env, 'toolchain = "//sdk:unsupported_host"' in content, content)
+    asserts.true(env, 'toolchain_type = "@rules_dart//dart/toolchains:toolchain_type"' in content, content)
+    asserts.true(env, 'toolchain_type = "@rules_dart//dart/toolchains:exec_tools_toolchain_type"' in content, content)
     asserts.true(env, "exec_compatible_with = HOST_CONSTRAINTS" in content, content)
-    asserts.false(env, "toolchain(" in host_toolchains_build_content("linux-x64", None, {}, {}))
+    asserts.false(env, "toolchain(" in host_toolchains_build_content("linux-x64", None, {}, {})["BUILD.bazel"])
     return unittest.end(env)
 
 def _reader_attempt(project_dart, project_exists, project_compiles, release_compiles):

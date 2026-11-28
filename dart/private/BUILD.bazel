@@ -588,23 +588,15 @@ bzl_library(
     ],
 )
 
-# Always and never true, for a generated `@dart_toolchains` to say which SDK a
-# build uses with `select`: a toolchain's `target_settings` takes settings, and
-# this one no flag can change.
-bool_setting(
-    name = "sdk_setting_false",
-    build_setting_default = False,
-)
-
-config_setting(
+alias(
     name = "sdk_always",
-    flag_values = {":sdk_setting_false": "False"},
+    actual = "//dart/toolchains:sdk_always",
     visibility = ["//visibility:public"],
 )
 
-config_setting(
+alias(
     name = "sdk_never",
-    flag_values = {":sdk_setting_false": "True"},
+    actual = "//dart/toolchains:sdk_never",
     visibility = ["//visibility:public"],
 )
 
