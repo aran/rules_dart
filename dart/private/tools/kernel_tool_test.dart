@@ -1447,9 +1447,8 @@ import 'package:app/own.dart';
         ..writeAsStringSync('a');
       Directory('${top.path}/_main/app').createSync(recursive: true);
       try {
-        Link(
-          '${top.path}/_main/app/a.dart',
-        ).createSync('${top.path}/store/a.dart');
+        Link('${top.path}/_main/app/a.dart')
+            .createSync('${top.path}/store/a.dart');
       } on FileSystemException {
         // Windows makes links only for an administrator or in developer mode.
         markTestSkipped('this host cannot make a link');
