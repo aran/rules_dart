@@ -223,6 +223,12 @@ void main(List<String> args) {
     expectProgramOutput(await run(tool('aot_run', 'dartaotruntime'), [aot]));
   });
 
+  test('aot_compile holds the SDK revision a cross compile reads', () {
+    final revision = File('${sdk('aot_compile')}/revision');
+    expect(revision.existsSync(), isTrue);
+    expect(revision.readAsStringSync().trim(), isNotEmpty);
+  });
+
   test('format checks a file', () async {
     await run(tool('format', 'dart'), [
       'format',

@@ -36,6 +36,9 @@ SDK_FILE_SETS = {
         "bin/snapshots/gen_kernel_aot.dart.snapshot",
         "bin/utils/gen_snapshot",
         "bin/utils/gen_snapshot.exe",
+        # A cross compile reads the SDK's `revision` to name the target's
+        # archive folder, even when `sdk_cache` holds the target binaries.
+        "revision",
     ],
     # The front end run directly on the AOT runtime, as the kernel actions run
     # it: its snapshots, the VM platforms and the `dart:` library list. An
