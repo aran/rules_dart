@@ -197,9 +197,7 @@ String stageKernelList({
     throw KernelListException('$program is not a kernel list');
   }
   final list = under(listSegments);
-  // The VM opens a spawned isolate's file: URI through a MAX_PATH buffer
-  // (`File::UriToPath`), and takes a list it cannot open for Dart source.
-  if (Platform.isWindows && File(list).absolute.path.length >= 260) {
+  if (!spawnable(list)) {
     throw KernelListException(
       'the kernel list ${File(list).absolute.path} is longer than the 259 '
       'characters the Dart VM opens on Windows; shorten --test_tmpdir',
@@ -283,13 +281,24 @@ Map<String, String> childEnvironment(
 
 /// [path], a kernel in the runfiles tree, as the VM is given it.
 ///
-/// On Windows a link in the runfiles tree can pass `MAX_PATH` where its target
-/// does not, and the VM hangs loading the kernel from it, so the VM is given
+/// On Windows a link in the runfiles tree can be too long for the VM to spawn
+/// an isolate from ([spawnable]) where its target is not, so the VM is given
 /// the target.
 String loadableKernel(String path, {bool? windows}) =>
     (windows ?? Platform.isWindows) && File(path).existsSync()
     ? File(path).resolveSymbolicLinksSync()
     : path;
+
+/// Whether the Dart VM can start a spawned isolate, as `package:test`'s runner
+/// starts a suite, from the file at [path].
+///
+/// On Windows the VM turns the isolate's `file:` URI back into a path through
+/// a `MAX_PATH` buffer (`File::UriToPath`), so it cannot open one of 260
+/// characters or more. It then compiles the file as Dart source instead,
+/// which for a kernel does not end before Bazel's timeout: the test would
+/// hang where it should fail.
+bool spawnable(String path, {bool? windows}) =>
+    !(windows ?? Platform.isWindows) || File(path).absolute.path.length < 260;
 
 /// The runner's default per-case timeout: Bazel's own for this test, which
 /// Bazel always sets; `none` only when run outside Bazel.
@@ -576,6 +585,14 @@ Future<int> _runUnderRunner({
     return 1;
   }
   final precompiled = dill.substring(0, dill.length - suffix.length);
+  if (!spawnable(dill)) {
+    stderr.writeln(
+      'dart_test: the kernel ${File(dill).absolute.path} is longer than the '
+      '259 characters the Dart VM opens on Windows; shorten '
+      '--output_user_root, or leave --@rules_dart//dart:kernel_list on',
+    );
+    return 1;
+  }
 
   final filter = env['TESTBRIDGE_TEST_ONLY'];
   final seed = orderingSeed(env);

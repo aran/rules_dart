@@ -132,6 +132,23 @@ void main() {
     });
   });
 
+  group('spawnable', () {
+    // An absolute path of [length] characters.
+    String ofLength(int length) {
+      final root = Platform.isWindows ? r'C:\' : '/';
+      return '$root${'a' * (length - root.length)}';
+    }
+
+    test('on Windows is a path of up to 259 characters', () {
+      expect(launcher.spawnable(ofLength(259), windows: true), isTrue);
+      expect(launcher.spawnable(ofLength(260), windows: true), isFalse);
+    });
+
+    test('elsewhere is any path', () {
+      expect(launcher.spawnable(ofLength(400), windows: false), isTrue);
+    });
+  });
+
   group('orderingSeed', () {
     test('is the run\'s DART_TEST_ORDERING_SEED, as set', () {
       expect(launcher.orderingSeed({'DART_TEST_ORDERING_SEED': '7'}), '7');
