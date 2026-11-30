@@ -125,7 +125,9 @@ def link_pub_files(rctx, files, written = []):
 
     Args:
         rctx: The source repository's `repository_ctx`.
-        files: The files repository's label, as `pub_files_label` gives it.
+        files: The files root's label, as `pub_files_label` gives it: a
+            repository's root, or a directory of it that
+            `write_pub_files_root` marked.
         written: Root names the caller writes, which are not linked.
 
     Returns:

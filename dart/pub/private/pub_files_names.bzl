@@ -15,6 +15,23 @@ FILES_MARKER = "BUILD.bazel"
 # fetched, and its links would then dangle while its globs run.
 FILES_LOAD = "pub_files.bzl"
 
+def files_root_prefix(directory):
+    """The path a files root's names are under, from its repository's root.
+
+    Args:
+        directory: The root's directory relative to its repository's root, or
+            "" for that root.
+
+    Returns:
+        "" or the directory with a trailing slash.
+    """
+    if directory == "":
+        return ""
+    parts = directory.split("/")
+    if directory.startswith("/") or "" in parts or "." in parts or ".." in parts or "\\" in directory:
+        fail("A pub files root's directory is a relative path written plainly, from its repository's root: {}".format(json.encode(directory)))
+    return directory + "/"
+
 def files_load_content(fetched):
     """The content of `FILES_LOAD`: `FILES`, what the files repository fetched.
 

@@ -20,6 +20,7 @@ load(":project_staging_test.bzl", "project_staging_test_suite")
 load(":propagation_test.bzl", "propagation_test_suite")
 load(":provider_shape_test.bzl", "provider_shape_probe")
 load(":pub_archive_test.bzl", "pub_archive_test_suite")
+load(":pub_files_directory_test.bzl", "pub_files_directory_test_suite")
 load(":pub_git_test.bzl", "pub_git_test_suite")
 load(":pub_graph_test.bzl", "pub_graph_test_suite")
 load(":pub_lock_checks_test.bzl", "pub_lock_checks_test_suite")
@@ -51,6 +52,8 @@ digest_test_suite(name = "digest_test")
 repositories_reproducible_test_suite(name = "repositories_reproducible_test")
 
 purl_test_suite(name = "purl_test")
+
+pub_files_directory_test_suite(name = "pub_files_directory_test")
 
 build_content_test_suite(name = "build_content_test")
 

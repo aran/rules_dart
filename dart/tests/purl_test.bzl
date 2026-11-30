@@ -18,7 +18,7 @@ load("//dart/private:package_info.bzl", "directory_identity", "fetched_identity_
 load("//dart/private:sdk_fetch.bzl", "dart_fetched_files_impl")
 load("//dart/private:versions.bzl", "CROSS_TOOL_VERSIONS", "TOOL_VERSIONS")
 load("//dart/pub:pub_files_root.bzl", "write_pub_files_root")
-load("//dart/pub:pub_lock_package.bzl", "pub_files_fetched")
+load("//dart/pub:pub_lock_package.bzl", "pub_files_fetched", "pub_files_label")
 load("//dart/pub/private:build_content.bzl", "make_package_metadata_content", "make_pub_member_build_content", "pub_git_purl", "pub_git_source", "pub_hosted_purl", "pub_hosted_source", "pub_package_identity", "pub_path_source")
 load(":small_suite.bzl", "small_unittest_suite")
 
@@ -299,6 +299,16 @@ def _files_record_test_impl(ctx):
     write_pub_files_root(rctx)
     asserts.equals(env, "FILES = None\n", files["pub_files.bzl"])
     asserts.equals(env, None, read_back(files))
+
+    # A repository holding several packages marks each one's directory, which
+    # a source repository names as it names a repository's root.
+    files, rctx = _recording_context()
+    write_pub_files_root(rctx, hosted, directory = "packages/p")
+    write_pub_files_root(rctx, directory = "packages/q")
+    asserts.equals(env, ["packages/p/BUILD.bazel", "packages/p/pub_files.bzl", "packages/q/BUILD.bazel", "packages/q/pub_files.bzl"], sorted(files.keys()))
+    asserts.equals(env, "FILES = None\n", files["packages/q/pub_files.bzl"])
+    asserts.equals(env, "@files//:BUILD.bazel", pub_files_label("files"))
+    asserts.equals(env, "@files//packages/p:BUILD.bazel", pub_files_label("files", "packages/p"))
     return unittest.end(env)
 
 # --- native code rules_dart builds in place of a package's build hook ---

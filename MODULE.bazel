@@ -219,6 +219,19 @@ unsupported_host_toolchains = use_repo_rule("//dart/tests:unsupported_host_toolc
 
 unsupported_host_toolchains(name = "unsupported_host_toolchains")
 
+# One repository holding two packages' files, and a source repository linking
+# one of them in, for the test of files roots in directories.
+pub_files_directories = use_repo_rule("//dart/tests:pub_files_directory.bzl", "pub_files_directories")
+
+pub_files_directories(name = "pub_files_directories")
+
+pub_files_linked = use_repo_rule("//dart/tests:pub_files_directory.bzl", "pub_files_linked")
+
+pub_files_linked(
+    name = "pub_files_linked",
+    files = "@pub_files_directories//packages/a:BUILD.bazel",
+)
+
 kernel_checkout = use_extension("//dart/tests:kernel_checkout.bzl", "kernel_checkout", dev_dependency = True)
 use_repo(kernel_checkout, "analyzer_checkout_source", "analyzer_prefixed_source", "analyzer_unserved_source", "kernel_checkout_source", "kernel_prefixed_source", "kernel_unserved_source")
 

@@ -17,7 +17,7 @@ the key of every package's files.
 
 load("//dart/pub:pub_files_root.bzl", "write_pub_files_root")
 load("//dart/pub/private:pub_archive.bzl", "fetch_pub_archive")
-load("//dart/pub/private:pub_files_names.bzl", _FILES_LOAD = "FILES_LOAD", _FILES_MARKER = "FILES_MARKER")
+load("//dart/pub/private:pub_files_names.bzl", "files_root_prefix", _FILES_LOAD = "FILES_LOAD", _FILES_MARKER = "FILES_MARKER")
 load("//dart/pub/private:pub_git.bzl", "fetch_pub_git")
 
 visibility("//dart/...")
@@ -93,13 +93,15 @@ pub_git_files = repository_rule(
     doc = "Fetches a git pub package's files at its locked commit, for a source repository to link in with `link_pub_files`.",
 )
 
-def pub_files_label(repo):
-    """The label a source repository's `files` attribute names a files repository by.
+def pub_files_label(repo, directory = ""):
+    """The label a source repository's `files` attribute names a files root by.
 
     Args:
         repo: The files repository's name, as the module extension declares it.
+        directory: The root's directory in that repository, as
+            `write_pub_files_root` was given it.
 
     Returns:
         The label, as a string.
     """
-    return "@{}//:{}".format(repo, FILES_MARKER)
+    return "@{}//{}:{}".format(repo, files_root_prefix(directory).removesuffix("/"), FILES_MARKER)
