@@ -280,6 +280,21 @@ void main() {
       expect(err, contains("'package:app/b.dart'"));
     });
 
+    test('a path with an empty segment is refused, naming the plain path, '
+        'inside lib/ and out of it', () async {
+      for (final (path, written, fix, more) in [
+        (t, 'src//h.dart', 'src/h.dart', {'app/test/src/h.dart': ''}),
+        (t, 'src/h.dart/', 'src/h.dart', {'app/test/src/h.dart': ''}),
+        (lib, 'src//c.dart', 'src/c.dart', {'app/lib/src/c.dart': ''}),
+      ]) {
+        final err = await check({path: "import '$written';", ...more});
+        expect(err, contains('with an empty segment'), reason: written);
+        expect(err, contains("Use '$fix' instead."), reason: written);
+        expect(err, isNot(contains('null')), reason: written);
+        expect(err, isNot(contains('climbs out')), reason: written);
+      }
+    });
+
     test(
       'a query or fragment is refused as a second copy of the library',
       () async {

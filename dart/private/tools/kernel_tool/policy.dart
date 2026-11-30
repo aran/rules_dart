@@ -353,6 +353,17 @@ String? _mountedUri(
   final named = config.uriFor(path);
   final compiled = Uri.parse(file.uri).resolveUri(ref).toString();
   if (_same(compiled, named)) return ok(named);
+  // An empty segment (`src//d.dart`, `src/d.dart/`) names the same file under
+  // another URI, inside lib/ or out of it: the fix is the path without it.
+  final plain = ref.pathSegments.where((s) => s.isNotEmpty).join('/');
+  if (plain != ref.path &&
+      _same(Uri.parse(file.uri).resolve(plain).toString(), named)) {
+    return refuse(
+      "with an empty segment: the compiler would load it as $compiled, a "
+      'second copy of the library the build compiles as $named. '
+      "Use '$plain' instead.",
+    );
+  }
   if (file.uri.startsWith('package:')) {
     return refuse(
       'which climbs out of lib/ of package "${packageNameOf(file.uri)}": the '
@@ -360,10 +371,16 @@ String? _mountedUri(
       '${named.startsWith('package:') ? "Use '$named' instead." : 'A file outside lib/ cannot be imported from inside it.'}',
     );
   }
+  if (named.startsWith('package:')) {
+    return refuse(
+      'a path into lib/ of package "${packageNameOf(named)}": the compiler '
+      'would load it as $compiled, a second copy of the library its '
+      "dependency compiles as $named. Use '$named' instead.",
+    );
+  }
   return refuse(
-    'a path into lib/ of package "${packageNameOf(named)}": the compiler '
-    'would load it as $compiled, a second copy of the library its dependency '
-    "compiles as $named. Use '$named' instead.",
+    'which the compiler would load as $compiled, a second copy of the library '
+    'the build compiles as $named. Name it by $relativeHint, written plainly.',
   );
 }
 
