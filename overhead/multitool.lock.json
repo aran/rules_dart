@@ -56,43 +56,43 @@
     "binaries": [
       {
         "kind": "file",
-        "url": "https://github.com/bazelbuild/buildtools/releases/download/v10.1.0/buildifier-darwin-amd64",
-        "sha256": "e9e10ff52ec8786fcabccd251c8109ebf31ef7be1f667e27c6e069b96dbdc1f6",
+        "url": "https://github.com/bazelbuild/buildtools/releases/download/v10.2.0/buildifier-darwin-amd64",
+        "sha256": "9e78881e91266e3567ed6d590f6c19bb5cd8cfa7aa80c7e1b6e479264d1051b8",
         "os": "macos",
         "cpu": "x86_64"
       },
       {
         "kind": "file",
-        "url": "https://github.com/bazelbuild/buildtools/releases/download/v10.1.0/buildifier-darwin-arm64",
-        "sha256": "e9804864c407f920f5ecbf03a5e056a8145e11a6ae6b90d2438a3fd106d34473",
+        "url": "https://github.com/bazelbuild/buildtools/releases/download/v10.2.0/buildifier-darwin-arm64",
+        "sha256": "d9c9c3a2826d1d8f592a9d463e62aed7f4dcacc5ab48e8de6be53c420b34b971",
         "os": "macos",
         "cpu": "arm64"
       },
       {
         "kind": "file",
-        "url": "https://github.com/bazelbuild/buildtools/releases/download/v10.1.0/buildifier-linux-amd64",
-        "sha256": "31b6a8aa1e5c746696788f428729701770ad91925873d8256cb885c60e12c77e",
+        "url": "https://github.com/bazelbuild/buildtools/releases/download/v10.2.0/buildifier-linux-amd64",
+        "sha256": "470844069d710d0b7740e55007071c63e4d00be89a833dce5d1a91790e84dc28",
         "os": "linux",
         "cpu": "x86_64"
       },
       {
         "kind": "file",
-        "url": "https://github.com/bazelbuild/buildtools/releases/download/v10.1.0/buildifier-linux-arm64",
-        "sha256": "38d2ed845f560b4a16ddee41de906508a95f8dc85b04e0851b0a71e3a70d3890",
+        "url": "https://github.com/bazelbuild/buildtools/releases/download/v10.2.0/buildifier-linux-arm64",
+        "sha256": "e33b41bdb36eca5dfa69647333f4f148272654b98cddcea12f38fac5ec0a00ff",
         "os": "linux",
         "cpu": "arm64"
       },
       {
         "kind": "file",
-        "url": "https://github.com/bazelbuild/buildtools/releases/download/v10.1.0/buildifier-windows-amd64.exe",
-        "sha256": "931a6e9c3844b90ccdb1467ccacd8dd72457e308d2709d624a3c5880d835ac3c",
+        "url": "https://github.com/bazelbuild/buildtools/releases/download/v10.2.0/buildifier-windows-amd64.exe",
+        "sha256": "ae9b0632ff4bc56607b9c8512716b7fd63371387136005d25e94ec668f89361d",
         "os": "windows",
         "cpu": "x86_64"
       },
       {
         "kind": "file",
-        "url": "https://github.com/bazelbuild/buildtools/releases/download/v10.1.0/buildifier-windows-arm64.exe",
-        "sha256": "aeffa5a342ce119b52cd7aa17bd9dda22b0406245d90643985749d01f51d2de1",
+        "url": "https://github.com/bazelbuild/buildtools/releases/download/v10.2.0/buildifier-windows-arm64.exe",
+        "sha256": "bf213d214296346f859a6f1135168161cf86d7c1ca49df41426790a139b574e8",
         "os": "windows",
         "cpu": "arm64"
       }
@@ -146,49 +146,49 @@
     "binaries": [
       {
         "kind": "archive",
-        "url": "https://github.com/j178/prek/releases/download/v0.5.6/prek-aarch64-apple-darwin.tar.gz",
+        "url": "https://github.com/j178/prek/releases/download/v0.5.12/prek-aarch64-apple-darwin.tar.gz",
         "file": "./prek-aarch64-apple-darwin/prek",
-        "sha256": "c76d0798742ba199f0723ae790732fea78978bd88a7d6b9c6962b9cdcbc4f5b1",
+        "sha256": "f155453347245a4e41c0142a689ab0ad8a2997d5747b4a5570254286d1a29807",
         "os": "macos",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/j178/prek/releases/download/v0.5.6/prek-x86_64-apple-darwin.tar.gz",
+        "url": "https://github.com/j178/prek/releases/download/v0.5.12/prek-x86_64-apple-darwin.tar.gz",
         "file": "./prek-x86_64-apple-darwin/prek",
-        "sha256": "c85000c3b8cbd1ea5f26c265d168306be93422c4c332d9d5222835286150918a",
+        "sha256": "e6fcb68b3f7853cef613d9acb8b497b02c82dcc53147ffc899d97b362a84901f",
         "os": "macos",
         "cpu": "x86_64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/j178/prek/releases/download/v0.5.6/prek-aarch64-unknown-linux-musl.tar.gz",
+        "url": "https://github.com/j178/prek/releases/download/v0.5.12/prek-aarch64-unknown-linux-musl.tar.gz",
         "file": "./prek-aarch64-unknown-linux-musl/prek",
-        "sha256": "171e80c69cf924b9a272496e0bd284b5e723fd6b6507e1b399fa7664c25a4a01",
+        "sha256": "254fd9421672e778b88f017d33dc419c8d3a1c878d31e16603031ea08b7b8a14",
         "os": "linux",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/j178/prek/releases/download/v0.5.6/prek-x86_64-unknown-linux-musl.tar.gz",
+        "url": "https://github.com/j178/prek/releases/download/v0.5.12/prek-x86_64-unknown-linux-musl.tar.gz",
         "file": "./prek-x86_64-unknown-linux-musl/prek",
-        "sha256": "acb5e535d8641afbc66b2ac73a3961903919f6c59507fd17394ac2a334bf5f31",
+        "sha256": "5296788a63b9aea32ffadf2339b555a2ec2df72d49fbb77966e282fe1aedb5f7",
         "os": "linux",
         "cpu": "x86_64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/j178/prek/releases/download/v0.5.6/prek-aarch64-pc-windows-msvc.zip",
+        "url": "https://github.com/j178/prek/releases/download/v0.5.12/prek-aarch64-pc-windows-msvc.zip",
         "file": "prek.exe",
-        "sha256": "39d4277bee509e668058ba22e6ec63fce5592dfedb80971a3dcd524290fdeca9",
+        "sha256": "19e595635a15d45fe9735eb30829e457ced2f69ecb5a08cf9549df13ef9e35a4",
         "os": "windows",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/j178/prek/releases/download/v0.5.6/prek-x86_64-pc-windows-msvc.zip",
+        "url": "https://github.com/j178/prek/releases/download/v0.5.12/prek-x86_64-pc-windows-msvc.zip",
         "file": "prek.exe",
-        "sha256": "abe28ade56f9c76b5299f0e4e406888e7e34b56effb53a3aeab72e9f3f762668",
+        "sha256": "c077339127e07fea07d645ee25b007e454527b45aa9af1671d7644ce20481c21",
         "os": "windows",
         "cpu": "x86_64"
       }
@@ -250,49 +250,49 @@
     "binaries": [
       {
         "kind": "archive",
-        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.0/typos-v1.52.0-aarch64-apple-darwin.tar.gz",
+        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.2/typos-v1.52.2-aarch64-apple-darwin.tar.gz",
         "file": "./typos",
-        "sha256": "90724dd2905cb1ce033343c71ed60e52fe898674f882803e3110cd228e09e1c5",
+        "sha256": "b8e7b8b81f28cc808fd763b6d935536e15ba1ef72613bbb6d628b58a891da7ef",
         "os": "macos",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.0/typos-v1.52.0-x86_64-apple-darwin.tar.gz",
+        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.2/typos-v1.52.2-x86_64-apple-darwin.tar.gz",
         "file": "./typos",
-        "sha256": "8de057f425909b02c0184892539755d70ecc3244c4b214ae9382cedd691127e0",
+        "sha256": "2c1e5cd3be644005d27543d7d83a32dbba36eb285bc12678818709938a63a988",
         "os": "macos",
         "cpu": "x86_64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.0/typos-v1.52.0-aarch64-unknown-linux-musl.tar.gz",
+        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.2/typos-v1.52.2-aarch64-unknown-linux-musl.tar.gz",
         "file": "./typos",
-        "sha256": "63b7d4478d467a61fe47cdb3162f720c6797856e61a04f7e125d1cdc282488b8",
+        "sha256": "f2f54b567f5f4688f000f1bf85c585ee22cce3b55befc9418bcdd4c5adc16595",
         "os": "linux",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.0/typos-v1.52.0-x86_64-unknown-linux-musl.tar.gz",
+        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.2/typos-v1.52.2-x86_64-unknown-linux-musl.tar.gz",
         "file": "./typos",
-        "sha256": "6155d4114f9a0f5b8f6d4fda96266c9d5f6add71df80da7f684ee5e72eb14588",
+        "sha256": "3b13d1291281d39d01822e54035636487a7a0f228e70097899b1e33aeb0e7e93",
         "os": "linux",
         "cpu": "x86_64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.0/typos-v1.52.0-aarch64-pc-windows-msvc.zip",
+        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.2/typos-v1.52.2-aarch64-pc-windows-msvc.zip",
         "file": "typos.exe",
-        "sha256": "bbee0a3b8826ae6fcf9b5424c6af6637b8c32899c8d679b1d851624a688c497d",
+        "sha256": "02e5999a19d090eeb48b6b4b74cba939e38de1e56507c48d4ce9b61ab976bc9f",
         "os": "windows",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.0/typos-v1.52.0-x86_64-pc-windows-msvc.zip",
+        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.2/typos-v1.52.2-x86_64-pc-windows-msvc.zip",
         "file": "typos.exe",
-        "sha256": "7da6eb1932ad86921420a7198dbc9e62a10bcd995144704dc19b81d3fb802182",
+        "sha256": "ab79036832cea0f2a21aa947731d39512250cc0f7a6a2f6add26262738a8cc11",
         "os": "windows",
         "cpu": "x86_64"
       }
