@@ -269,14 +269,18 @@ class Runfiles {
     return '$canonical$rest';
   }
 
-  /// Parses a Bazel runfiles manifest file.
+  static Map<String, String> _parseManifest(String path) =>
+      parseManifest(File(path).readAsStringSync());
+
+  /// Parses Bazel runfiles manifest *content* into a
+  /// `runfiles path → real path` table.
   ///
   /// A plain line is `<runfiles-path> <real-path>`, split at the first
   /// space. A line starting with a space is escaped: both fields use `\s`
   /// for a space, `\n` for a newline and `\b` for a backslash.
-  static Map<String, String> _parseManifest(String path) {
+  static Map<String, String> parseManifest(String content) {
     final result = <String, String>{};
-    for (final line in File(path).readAsLinesSync()) {
+    for (final line in const LineSplitter().convert(content)) {
       final escaped = line.startsWith(' ');
       final body = escaped ? line.substring(1) : line;
       final idx = body.indexOf(' ');

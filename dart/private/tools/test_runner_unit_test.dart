@@ -314,6 +314,23 @@ void main() {
       expect(laidOutFiles(), ['ws/pkg/t.dart']);
     });
 
+    // Bazel writes a line whose runfiles path holds a space, a newline or a
+    // backslash escaped: a leading space, and `\s`, `\n`, `\b` in both paths.
+    test('lays out a file whose path has a space', () {
+      final t = write('src/t.dart');
+      final data = write('src/two words.txt');
+      String escape(String s) =>
+          s.replaceAll(r'\', r'\b').replaceAll(' ', r'\s');
+      run(
+        manifestOf([
+          'ws/pkg/t.dart ${t.path}',
+          ' ${escape('ws/pkg/two words.txt')} ${escape(data.path)}',
+        ]),
+        laidOut: {'ws/pkg/t.dart', 'ws/pkg/two words.txt'},
+      );
+      expect(laidOutFiles(), ['ws/pkg/t.dart', 'ws/pkg/two words.txt']);
+    });
+
     test('lays out from the manifest where the tree lacks the test', () {
       write('tree/ws/other.dart');
       final source = write('src/t.dart');

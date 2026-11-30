@@ -6,6 +6,26 @@ import 'package:runfiles/runfiles.dart';
 import 'package:test/test.dart';
 
 void main() {
+  group('parseManifest', () {
+    test('splits a plain line at its first space', () {
+      expect(Runfiles.parseManifest('a/b /real/a b\n'), {'a/b': '/real/a b'});
+    });
+
+    test('unescapes a line that starts with a space', () {
+      expect(
+        Runfiles.parseManifest(
+          r' a/two\swords /r\bx\sy'
+          '\n',
+        ),
+        {'a/two words': r'/r\x y'},
+      );
+    });
+
+    test('skips empty and malformed lines', () {
+      expect(Runfiles.parseManifest('\nnospace\nk v\n'), {'k': 'v'});
+    });
+  });
+
   group('parseRepoMapping', () {
     test('empty content yields empty map', () {
       expect(Runfiles.parseRepoMapping(''), isEmpty);

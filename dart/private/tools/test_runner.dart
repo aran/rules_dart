@@ -878,7 +878,7 @@ String testWorkingDirectory({
   }
   final into = scratch().path;
   _materialize(
-    manifest: File(manifest).readAsLinesSync(),
+    manifest: Runfiles.parseManifest(File(manifest).readAsStringSync()),
     layout: laid,
     into: into,
   );
@@ -925,24 +925,20 @@ Set<String> runfilesPaths(List<String> lines, {required String workspace}) => {
       line.startsWith('../') ? line.substring(3) : '$workspace/$line',
 };
 
-/// Lays out the runfiles [layout] holds under [into] from the lines of a
-/// runfiles manifest, each `<runfiles path> <real path>`, at their runfiles
-/// paths, as a runfiles tree holds them.
+/// Lays out the runfiles [layout] holds under [into] from a runfiles
+/// manifest's `runfiles path → real path` entries, at their runfiles paths,
+/// as a runfiles tree holds them.
 ///
 /// A real path that is a directory (a tree artifact is one entry) is copied
 /// whole. A symlink, as a repository's files can hold, is copied as what it
 /// points at, as a runfiles tree reads it.
 void _materialize({
-  required List<String> manifest,
+  required Map<String, String> manifest,
   required RunfilesLayout layout,
   required String into,
 }) {
-  for (final line in manifest) {
-    final space = line.indexOf(' ');
-    if (space < 0) continue;
-    final relative = line.substring(0, space);
+  for (final MapEntry(key: relative, value: real) in manifest.entries) {
     if (!layout.holds(relative)) continue;
-    final real = line.substring(space + 1);
     final destination = _join(into, relative);
     if (Directory(real).existsSync()) {
       _copyDirectory(Directory(real), Directory(destination));
