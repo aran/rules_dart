@@ -31,7 +31,7 @@ jobs:
   test:
     uses: bazel-contrib/.github/.github/workflows/bazel.yaml@1d798ff015ed0696433e01e2c3ccbb2abefadad7 # v7.7.0
     with:
-      bazel_versions: '["9.3.0"]'
+      bazel_versions: '["9.3.3"]'
       # The reusable workflow's own setup-bazel takes the same version, or
       # bumping CACHE_VERSION would never reach this job's caches.
       cache_version: *cache_version
