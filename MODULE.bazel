@@ -175,6 +175,18 @@ dart = use_extension("//dart:extensions.bzl", "dart")
 dart_dev = use_extension("//dart:extensions.bzl", "dart", dev_dependency = True)
 dart_dev.toolchain(dart_version = "3.14.1")
 
+# The target binaries of each host's first cross target, for
+# `//dart/tests/sdk_files`' cross compile. Only the host's is fetched.
+use_repo(
+    dart_dev,
+    "dart_linux-arm64_cross_linux-x64",
+    "dart_linux-x64_cross_linux-arm64",
+    "dart_macos-arm64_cross_linux-x64",
+    "dart_macos-x64_cross_linux-x64",
+    "dart_windows-arm64_cross_linux-x64",
+    "dart_windows-x64_cross_linux-x64",
+)
+
 use_repo(
     dart,
     # The pinned SDK's summary analyzer and outline stripper, for their own

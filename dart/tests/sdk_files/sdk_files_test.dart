@@ -6,8 +6,8 @@
 /// nothing but an action's declared inputs, would show the gap.
 ///
 /// Arguments: `<set>=<runfiles path of its copy>` per set, and the runfiles
-/// paths of `analyzer_errors`, `analyze_runner` and `analysis_host` as
-/// `<name>=<path>`.
+/// paths of `analyzer_errors`, `analyze_runner`, `analysis_host` and
+/// `sdk_cache_home` as `<name>=<path>`.
 library;
 
 import 'dart:convert';
@@ -45,12 +45,16 @@ void main(List<String> args) {
     String executable,
     List<String> arguments, {
     String? workingDirectory,
+    String? home,
   }) async {
     final result = await Process.run(
       executable,
       arguments,
       workingDirectory: workingDirectory ?? app,
-      environment: environment,
+      environment: {
+        ...environment,
+        if (home != null) ...{'HOME': home, 'APPDATA': home},
+      },
     );
     expect(
       result.exitCode,
@@ -223,11 +227,34 @@ void main(List<String> args) {
     expectProgramOutput(await run(tool('aot_run', 'dartaotruntime'), [aot]));
   });
 
-  test('aot_compile holds the SDK revision a cross compile reads', () {
-    final revision = File('${sdk('aot_compile')}/revision');
-    expect(revision.existsSync(), isTrue);
-    expect(revision.readAsStringSync().trim(), isNotEmpty);
-  });
+  // dartdev finds the target's binaries in its cache under the home, as a cross
+  // toolchain's compile action gives it them, and names the folder it would
+  // fetch them from before it looks there.
+  test(
+    'aot_compile cross-compiles with the target binaries in its cache',
+    () async {
+      final home = paths['sdk_cache_home']!;
+      final runtime = Directory('$home/.dart/dartdev/sdk_cache')
+          .listSync(recursive: true)
+          .map((e) => e.uri.pathSegments.last)
+          .map(RegExp(r'^dartaotruntime_([a-z]+)_([a-z0-9]+)$').firstMatch)
+          .nonNulls
+          .single;
+      for (final mode in ['exe', 'aot-snapshot']) {
+        final output = '${work.path}/cross.$mode';
+        await run(tool('aot_compile', 'dart'), [
+          'compile',
+          mode,
+          '--target-os=${runtime[1]}',
+          '--target-arch=${runtime[2]}',
+          '-o',
+          output,
+          productKernel,
+        ], home: home);
+        expect(File(output).readAsBytesSync().take(4), '\x7fELF'.codeUnits);
+      }
+    },
+  );
 
   test('format checks a file', () async {
     await run(tool('format', 'dart'), [

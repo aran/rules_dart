@@ -2,7 +2,9 @@ load("@bazel_skylib//lib:partial.bzl", "partial")
 load("@bazel_skylib//lib:unittest.bzl", "unittest")
 load("//dart:defs.bzl", "dart_binary", "dart_test")
 load("//dart:toolchain.bzl", "SDK_FILE_SETS")
-load(":sdk_files_test.bzl", "sdk_file_set_copy", "sdk_file_sets_test")
+load("//dart/private:platforms.bzl", "PLATFORMS")
+load("//dart/private:toolchains_repo.bzl", "CROSS_TARGETS")
+load(":sdk_files_test.bzl", "sdk_cache_home", "sdk_file_set_copy", "sdk_file_sets_test")
 
 unittest.suite(
     "sdk_file_sets",
@@ -38,6 +40,27 @@ dart_binary(
     for set in SDK_FILE_SETS
 ]
 
+[
+    config_setting(
+        name = "on_" + host,
+        constraint_values = PLATFORMS[host].compatible_with,
+    )
+    for host in CROSS_TARGETS
+]
+
+# The test host's first cross target's binaries, in the home `dart compile`
+# looks for them under.
+sdk_cache_home(
+    name = "sdk_cache_home",
+    sdk_cache = select({
+        ":on_" + host: "@dart_%s_cross_%s//:sdk_cache" % (
+            host,
+            targets[0],
+        )
+        for host, targets in CROSS_TARGETS.items()
+    }),
+)
+
 dart_test(
     name = "sdk_files_test",
     # About twenty SDK compiles: 30s on an idle four-core Windows host, past a
@@ -50,9 +73,11 @@ dart_test(
         "analyzer_errors=$(rlocationpath :analyzer_errors)",
         "analyze_runner=$(rlocationpath //dart/private/tools:analyze_runner)",
         "analysis_host=$(rlocationpath //dart/private/tools:analysis_host.dart)",
+        "sdk_cache_home=$(rlocationpath :sdk_cache_home)",
     ],
     data = [
         ":analyzer_errors",
+        ":sdk_cache_home",
         "//dart/private/tools:analysis_host.dart",
         "//dart/private/tools:analyze_runner",
     ] + [":copy_" + set for set in SDK_FILE_SETS],

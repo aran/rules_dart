@@ -5,11 +5,13 @@ under the SDK root with Windows' `.exe` dropped, so that a pattern which stops
 matching on a new SDK (a renamed snapshot, say) fails here rather than leaving
 an action short of a file. Whether a set is enough for its use is
 `sdk_files_test`'s question: it runs each use against `sdk_file_set_copy`, a
-directory holding copies of that set's files only.
+directory holding copies of that set's files only, and a cross compile with
+`sdk_cache_home`, a home holding copies of the target's binaries.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 load("//dart:toolchain.bzl", "SDK_FILE_SETS")
+load("//dart/private:toolchains_repo.bzl", "SDK_CACHE_DIR")
 
 _TOOLCHAIN = Label("//dart:toolchain_type")
 
@@ -134,4 +136,42 @@ sdk_file_set_copy = rule(
     },
     toolchains = [_TOOLCHAIN],
     doc = "A directory holding copies of one SDK file set, laid out as in the SDK.",
+)
+
+def _sdk_cache_home_impl(ctx):
+    out = ctx.actions.declare_directory(ctx.label.name)
+    args = ctx.actions.args()
+    args.add(out.path)
+    for f in ctx.files.sdk_cache:
+        _, sep, path = f.path.rpartition("/%s/" % SDK_CACHE_DIR)
+        if not sep:
+            fail("%s is not under a `%s` directory" % (f.path, SDK_CACHE_DIR))
+        args.add("%s/%s" % (SDK_CACHE_DIR, path))
+        args.add(f)
+    args.use_param_file("@%s", use_always = True)
+    args.set_param_file_format("multiline")
+    ctx.actions.run(
+        executable = ctx.executable._copier,
+        arguments = [args],
+        inputs = ctx.files.sdk_cache,
+        outputs = [out],
+        mnemonic = "SdkCacheHomeCopy",
+        progress_message = "Copying %s into a home" % ctx.attr.sdk_cache.label,
+    )
+    return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles([out]))]
+
+sdk_cache_home = rule(
+    implementation = _sdk_cache_home_impl,
+    attrs = {
+        "sdk_cache": attr.label(
+            mandatory = True,
+            doc = "A `dart_cross_tools` repository's `:sdk_cache`.",
+        ),
+        "_copier": attr.label(
+            default = ":copy_files",
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+    doc = "A home directory holding copies of a cross target's binaries where `dart compile` looks for them.",
 )
