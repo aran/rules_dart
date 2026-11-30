@@ -80,9 +80,11 @@ class DeclaredView {
         Directory(_parent(at)).createSync(recursive: true);
       }
       // A link costs a fifth of a copy. Windows makes links only for an
-      // administrator or in developer mode, so there it is a copy.
+      // administrator or in developer mode, so there it is a copy. Dart's
+      // Windows copy refuses a link as its source, and Bazel stages inputs as
+      // links when symlinks are on, so it copies from the link's target.
       if (Platform.isWindows) {
-        File(f).copySync(at);
+        File(File(f).resolveSymbolicLinksSync()).copySync(at);
       } else {
         Link(at).createSync(_isAbsolute(f) ? f : _normal('$cwd/$f'));
       }

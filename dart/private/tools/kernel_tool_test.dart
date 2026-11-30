@@ -1433,6 +1433,38 @@ import 'package:app/own.dart';
       expect(read('out/bin', 'app/gen/h.dart'), '_main/out/bin/app/gen/h.dart');
       expect(read('../repo', 'lib/r.dart'), 'repo/lib/r.dart');
     });
+
+    test('holds a declared input that is a link as the file it names', () {
+      // Bazel stages inputs as links where symlinks are on.
+      final top = Directory.systemTemp.createTempSync('kernel_tool_test_');
+      final home = Directory.current;
+      addTearDown(() {
+        Directory.current = home;
+        top.deleteSync(recursive: true);
+      });
+      File('${top.path}/store/a.dart')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('a');
+      Directory('${top.path}/_main/app').createSync(recursive: true);
+      try {
+        Link('${top.path}/_main/app/a.dart')
+            .createSync('${top.path}/store/a.dart');
+      } on FileSystemException {
+        // Windows makes links only for an administrator or in developer mode.
+        markTestSkipped('this host cannot make a link');
+        return;
+      }
+      Directory.current = '${top.path}/_main';
+
+      final view = DeclaredView.stage(
+        paths: ['app/a.dart'],
+        declared: ['app/a.dart'],
+        roots: ['.'],
+      );
+      addTearDown(view.delete);
+
+      expect(File('${view.of('.')}/app/a.dart').readAsStringSync(), 'a');
+    });
   });
 
   group('runFrontend', () {
