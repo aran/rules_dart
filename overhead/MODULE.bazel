@@ -13,7 +13,7 @@ module(name = "overhead")
 
 # Every tool here is a dart_binary. In a consumer's graph the root module's
 # rules_dart wins, rules_dart's own checkout included.
-bazel_dep(name = "rules_dart", version = "0.8.1")
+bazel_dep(name = "rules_dart", version = "0.10.0")
 bazel_dep(name = "rules_multitool", version = "1.11.1")
 bazel_dep(name = "platforms", version = "1.1.0")
 
