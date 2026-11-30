@@ -1,14 +1,19 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
 load("//dart/private:build_settings.bzl", "dart_defines_flag")
-load("//dart/private:dart_sdk_binary.bzl", "dart_sdk_binary")
-load("//dart/private:resolved_toolchain.bzl", "resolved_toolchain")
-load("//tool:starlark_docs.bzl", "starlark_docs_test")
 
 # The public .bzl files' `bzl_library` targets also extract their API docs
 # (`starlark_doc_extract`), which the release attaches and `:docs_test`
 # checks. Test packages below keep skylib's, which extracts none.
 # gazelle:map_kind bzl_library bzl_library @bazel_lib//:bzl_library.bzl
+
+# Every build in a module with rules_dart in its graph loads this package, with
+# or without a Dart target: it holds the toolchain types and the `sdk` flag the
+# registered toolchains read. So it loads nothing of rules_dart's rules, and its
+# targets that need them are aliases to packages a build loads only when it
+# uses them. The module's package metadata is not applied: its package loads
+# all of rules_dart, and nothing here is code a program ships.
+package(default_package_metadata = [])
 
 # The Dart SDK this build uses, by the name the root module declares it under
 # (`dart.toolchain`, `dart.release`, `dart.custom_sdk`, `dart.checkout`). Unset,
@@ -220,8 +225,9 @@ toolchain_type(
     visibility = ["//visibility:public"],
 )
 
-resolved_toolchain(
+alias(
     name = "resolved_toolchain",
+    actual = "//dart/private/sdk_tools:resolved_toolchain",
     # Marked manual so that `bazel test //...` passes
     # even if no toolchain is registered.
     tags = ["manual"],
@@ -231,8 +237,9 @@ resolved_toolchain(
 # Run the Dart SDK binary:
 #   bazel run @rules_dart//dart -- --version
 #   bazel run @rules_dart//dart -- analyze lib
-dart_sdk_binary(
+alias(
     name = "dart",
+    actual = "//dart/private/sdk_tools:dart",
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )
@@ -374,8 +381,14 @@ bzl_library(
     deps = ["//dart/private:dart_analyze_aspect"],
 )
 
-# Every public symbol of this package's .bzl files is documented.
-starlark_docs_test(name = "docs_test")
+# The API docs of this package's .bzl files, which `//dart/tests/docs` checks
+# document every public symbol: its `starlark_docs_test` loads rules_dart's
+# rules, which this package must not.
+filegroup(
+    name = "doc_extracts",
+    srcs = [":%s.doc_extract.binaryproto" % f[:-len(".bzl")] for f in glob(["*.bzl"])],
+    visibility = ["//dart/tests/docs:__pkg__"],
+)
 
 bzl_library(
     name = "providers",

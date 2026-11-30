@@ -220,20 +220,24 @@ def _sdks_below_the_minimum_are_refused_test_impl(ctx):
         asserts.equals(env, None, sdk_too_old_error("new", version, {}), version)
     return unittest.end(env)
 
+def _build(files):
+    """The BUILD files of a toolchains repository, as one text."""
+    return "".join([files[path] for path in sorted(files.keys())])
+
 def _contains(env, text, fragment):
     asserts.true(env, fragment in text, "expected {} in the generated BUILD file".format(repr(fragment)))
 
 def _toolchains_follow_the_choice_test_impl(ctx):
     env = unittest.begin(ctx)
-    build = toolchains_build_content(
+    build = _build(toolchains_build_content(
         {"dart": _parts("dart", "3.14.1"), "next": _parts("next", "3.15.0"), "local": _parts("local", "")},
         "local",
         {"next": "too old"},
-    )
+    ))
 
     # Unset, the flag means the root module's choice, and only that SDK's.
     chosen = build[build.index('name = "local-uses"'):build.index('name = "next-chosen"')]
-    _contains(env, chosen, '":flag_unset": "@rules_dart//dart/private:sdk_always"')
+    _contains(env, chosen, '":flag_unset": "@rules_dart//dart/private/sdk_settings:sdk_always"')
     other = build[build.index('name = "dart-uses"'):build.index('name = "local-chosen"')]
     asserts.false(env, "flag_unset" in other, other)
 
@@ -246,7 +250,7 @@ def _toolchains_follow_the_choice_test_impl(ctx):
     # A release's toolchains are here, over the repositories of its files;
     # another SDK has a repository for each pair, which alone knows its version.
     _contains(env, build, 'toolchain = "@local_macos-arm64_cross_linux-x64//:dart_toolchain_cross_linux-x64"')
-    _contains(env, build, 'toolchain = ":dart-macos-arm64_cross_linux-x64_sdk"')
+    _contains(env, build, 'toolchain = "//sdk:dart-macos-arm64_cross_linux-x64_sdk"')
     _contains(env, build, 'dart = "@dart_macos-arm64//:bin/dart"')
     _contains(env, build, 'dart = "@dart_windows-x64//:bin/dart.exe"')
     _contains(env, build, 'sdk_cache = "@dart_macos-arm64_cross_linux-x64//:sdk_cache"')
@@ -264,10 +268,38 @@ def _toolchains_follow_the_choice_test_impl(ctx):
     # An SDK that cannot serve the build says so when it is used.
     _contains(env, build, 'name = "next-unavailable"')
     _contains(env, build, 'message = "too old"')
-    _contains(env, build, 'toolchain = ":next-unavailable"')
+    _contains(env, build, 'toolchain = "//sdk:next-unavailable"')
 
     # A name no tag declares lists those that are.
     _contains(env, build, "The declared SDKs are: dart, local, next.")
+    return unittest.end(env)
+
+def _resolving_loads_only_the_root_package_test_impl(ctx):
+    env = unittest.begin(ctx)
+    parts = _parts("next", "3.15.0")
+    parts["hosts"]["linux-x64"] = {"error": "no linux archive"}
+    sdks = {"dart": _parts("dart", "3.14.1"), "local": _parts("local", ""), "next": parts}
+    for files in [
+        toolchains_build_content(sdks, "dart", {"local": "too old"}),
+        host_toolchains_build_content("linux-x64", None, sdks, {}),
+        host_toolchains_build_content(None, "no SDK for this machine", {}, {}),
+    ]:
+        asserts.equals(env, ["BUILD.bazel", "sdk/BUILD.bazel"], sorted(files.keys()))
+
+        # Every build resolving toolchains loads the root package, so it holds
+        # only the `toolchain` targets and the settings they read, and loads at
+        # most the host's constraints.
+        root = files["BUILD.bazel"]
+        loads = [line for line in root.split("\n") if line.startswith("load(")]
+        asserts.true(env, loads in [[], ['load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")']], root)
+        asserts.true(env, "\ntoolchain(\n" in root, root)
+        kinds = [line.partition("(")[0] for line in root.split("\n") if line.endswith("(") and not line.startswith(" ")]
+        asserts.equals(env, [], [kind for kind in kinds if kind not in ["toolchain", "config_setting", "alias"]])
+
+        # What they resolve to in this repository is in `sdk`, which a build
+        # loads only when it selects one of them.
+        asserts.false(env, 'toolchain = ":' in root, root)
+        _contains(env, files["sdk/BUILD.bazel"], 'name = "')
     return unittest.end(env)
 
 def _no_sdk_name_collides_test_impl(ctx):
@@ -285,7 +317,7 @@ def _no_sdk_name_collides_test_impl(ctx):
         "a__b",
         "flag_is_a",
     ]}
-    build = toolchains_build_content(sdks, "undeclared_sdk", {name: "no" for name in sdks})
+    build = _build(toolchains_build_content(sdks, "undeclared_sdk", {name: "no" for name in sdks}))
     names = [part.partition('"')[0] for part in build.split('\n    name = "')[1:]]
     asserts.true(env, len(names) > len(sdks), "no targets found")
     asserts.equals(env, sorted(names), sorted({name: None for name in names}.keys()))
@@ -304,7 +336,7 @@ def _what_an_sdk_lacks_fails_when_used_test_impl(ctx):
     }
     parts["cross"][cross_pair("macos-arm64", "linux-arm64")] = {"missing": {"gen_snapshot": "no compiler", "dartaotruntime": "no runtime"}}
     parts["tools"]["kernel"] = {"error": "no source"}
-    build = toolchains_build_content({"dart": _parts("dart", "3.14.1"), "next": parts}, "dart", {})
+    build = _build(toolchains_build_content({"dart": _parts("dart", "3.14.1"), "next": parts}, "dart", {}))
 
     # A toolchain matching a platform the SDK lacks would end Bazel's search
     # there, so nothing is registered for that host or its cross compiles, and
@@ -323,7 +355,7 @@ def _what_an_sdk_lacks_fails_when_used_test_impl(ctx):
     # On the machine Bazel runs on, the last platform tried, a host the SDK
     # lacks stops the build with the reason.
     sdks = {"dart": _parts("dart", "3.14.1"), "next": parts}
-    here = host_toolchains_build_content("linux-x64", None, sdks, {})
+    here = _build(host_toolchains_build_content("linux-x64", None, sdks, {}))
     _contains(env, here, 'name = "next-unserved_host",\n    message = "no linux archive"')
     _contains(env, here, 'target_settings = ["@dart_toolchains//:next-uses"]')
     _contains(env, here, 'exec_compatible_with = ["@platforms//os:linux","@platforms//cpu:x86_64"]')
@@ -335,7 +367,7 @@ def _what_an_sdk_lacks_fails_when_used_test_impl(ctx):
 
     # A pair missing a tool is offered there too, and left to the compile that
     # needs that tool.
-    here = host_toolchains_build_content("macos-arm64", None, sdks, {})
+    here = _build(host_toolchains_build_content("macos-arm64", None, sdks, {}))
     asserts.equals(
         env,
         ["next-macos-arm64_cross_linux-arm64_toolchain", "next-macos-arm64_cross_linux-x64_toolchain"],
@@ -347,7 +379,7 @@ def _what_an_sdk_lacks_fails_when_used_test_impl(ctx):
     asserts.false(env, "sdk_cache" in pair, pair)
 
     # Where the SDK serves everything, this machine adds nothing.
-    asserts.equals(env, [], _toolchain_names(host_toolchains_build_content("macos-x64", None, sdks, {})))
+    asserts.equals(env, [], _toolchain_names(_build(host_toolchains_build_content("macos-x64", None, sdks, {}))))
     return unittest.end(env)
 
 def _a_checkout_serves_only_this_machine_test_impl(ctx):
@@ -358,9 +390,9 @@ def _a_checkout_serves_only_this_machine_test_impl(ctx):
 
     # Which machine that is is known when repositories are fetched, not when
     # the toolchains every machine shares are written.
-    names = _toolchain_names(toolchains_build_content(sdks, "dart", {}))
+    names = _toolchain_names(_build(toolchains_build_content(sdks, "dart", {})))
     asserts.equals(env, ["local-analyzer_toolchain", "local-outline_toolchain"], sorted([n for n in names if n.startswith("local-")]))
-    here = host_toolchains_build_content("macos-arm64", None, sdks, {})
+    here = _build(host_toolchains_build_content("macos-arm64", None, sdks, {}))
     asserts.equals(
         env,
         sorted([
@@ -373,9 +405,9 @@ def _a_checkout_serves_only_this_machine_test_impl(ctx):
     _contains(env, here, 'toolchain = "@local_macos-arm64_cross_linux-x64//:dart_toolchain_cross_linux-x64"')
 
     # An SDK no build can use says so from the shared toolchains, on any platform.
-    build = toolchains_build_content(sdks, "dart", {"local": "too old"})
+    build = _build(toolchains_build_content(sdks, "dart", {"local": "too old"}))
     _contains(env, build, 'name = "local-macos-x64_toolchain"')
-    asserts.equals(env, [], _toolchain_names(host_toolchains_build_content("macos-arm64", None, sdks, {"local": "too old"})))
+    asserts.equals(env, [], _toolchain_names(_build(host_toolchains_build_content("macos-arm64", None, sdks, {"local": "too old"}))))
     return unittest.end(env)
 
 def _toolchain_names_are_checked_test_impl(ctx):
@@ -403,7 +435,7 @@ def _a_custom_sdks_tools_follow_each_host_test_impl(ctx):
     parts = _parts("fork", "")
     parts["hosts"]["windows-x64"] = {"error": "no SDK for windows-x64"}
     sdks = {"dart": _parts("dart", "3.14.1"), "fork": parts}
-    build = toolchains_build_content(sdks, "dart", {})
+    build = _build(toolchains_build_content(sdks, "dart", {}))
 
     # Each host's own repository, which alone reads that host's version file.
     _contains(env, build, 'name = "fork-macos-arm64_outline_toolchain"')
@@ -487,6 +519,7 @@ _t6_test = unittest.make(_prereleases_sort_before_their_release_test_impl)
 _t7_test = unittest.make(_requests_are_checked_against_the_sdk_test_impl)
 _t8_test = unittest.make(_toolchains_follow_the_choice_test_impl)
 _t9_test = unittest.make(_no_sdk_name_collides_test_impl)
+_light_root_test = unittest.make(_resolving_loads_only_the_root_package_test_impl)
 _digests_test = unittest.make(_a_release_pins_what_it_gives_test_impl)
 _another_extension_test = unittest.make(_another_extension_is_named_test_impl)
 
@@ -502,6 +535,6 @@ def custom_sdks_test_suite(name):
     _unsupported_host_test(
         name = name + "_unsupported_host",
         size = "small",
-        target_under_test = "@unsupported_host_toolchains//:unsupported_host",
+        target_under_test = "@unsupported_host_toolchains//sdk:unsupported_host",
     )
-    small_unittest_suite(name, _t0_test, _t1_test, _t2_test, _t3_test, _t4_test, _t5_test, _t6_test, _t7_test, _t8_test, _t9_test, _minimum_test, _lacks_test, _checkout_host_test, _toolchain_names_test, _aot_runtime_test, _published_test, _three_numbers_test, _edge_urls_test, _custom_tools_test, _digests_test, _another_extension_test)
+    small_unittest_suite(name, _t0_test, _t1_test, _t2_test, _t3_test, _t4_test, _t5_test, _t6_test, _t7_test, _t8_test, _t9_test, _minimum_test, _lacks_test, _checkout_host_test, _toolchain_names_test, _aot_runtime_test, _published_test, _three_numbers_test, _edge_urls_test, _custom_tools_test, _digests_test, _another_extension_test, _light_root_test)

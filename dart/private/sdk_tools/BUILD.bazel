@@ -1,0 +1,17 @@
+load("//dart/private:dart_sdk_binary.bzl", "dart_sdk_binary")
+load("//dart/private:resolved_toolchain.bzl", "resolved_toolchain")
+
+# What `@rules_dart//dart:resolved_toolchain` and `@rules_dart//dart` are
+# aliases to: here, so that a build loads their rules only when it uses them.
+
+resolved_toolchain(
+    name = "resolved_toolchain",
+    tags = ["manual"],
+    visibility = ["//dart:__pkg__"],
+)
+
+dart_sdk_binary(
+    name = "dart",
+    tags = ["manual"],
+    visibility = ["//dart:__pkg__"],
+)

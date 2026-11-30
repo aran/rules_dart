@@ -1,0 +1,7 @@
+load("//tool:starlark_docs.bzl", "starlark_docs_test")
+
+# Every public symbol of //dart's .bzl files is documented.
+starlark_docs_test(
+    name = "docs_test",
+    docs = "//dart:doc_extracts",
+)
