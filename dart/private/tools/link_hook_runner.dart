@@ -230,7 +230,10 @@ Future<void> main(List<String> arguments) async {
     for (final MapEntry(key: name, value: asset) in emitted.entries) {
       final destination = promised[name] ?? '${directory.path}/$name';
       File(destination).parent.createSync(recursive: true);
-      File.fromUri(asset.file).copySync(destination);
+      // A hook may emit an input as it got it, a link where Bazel makes
+      // symlinks, and Windows' copy refuses a link.
+      File(File.fromUri(asset.file).resolveSymbolicLinksSync())
+          .copySync(destination);
     }
     directory.createSync(recursive: true);
     if (args.option('code-selection') case final selection?) {

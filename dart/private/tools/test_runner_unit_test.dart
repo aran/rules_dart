@@ -430,6 +430,55 @@ void main() {
     });
   });
 
+  group('stageKernelList', () {
+    late Directory tmp;
+    setUp(() => tmp = Directory.systemTemp.createTempSync('test_runner_unit.'));
+    tearDown(() => tmp.deleteSync(recursive: true));
+
+    String path(String relative) =>
+        [tmp.path, ...relative.split('/')].join(Platform.pathSeparator);
+
+    File write(String relative, String content) {
+      final file = File(path(relative));
+      file.parent.createSync(recursive: true);
+      return file..writeAsStringSync(content);
+    }
+
+    // A dart_test's libraries are Bazel symlinks, which are links on disk
+    // where Bazel makes symlinks (on Windows, `--windows_enable_symlinks`).
+    test('places a code asset that is a link as the library it names', () {
+      write('src/a.dill', 'kernel');
+      write('src/app.dill', '#@dill\na.dill\n');
+      write('src/real.so', 'library');
+      Link(path('src/libx.so')).createSync(path('src/real.so'));
+      final runfiles = Runfiles.fromState(
+        manifest: {
+          'ws/pkg/app.dill': path('src/app.dill'),
+          'ws/pkg/a.dill': path('src/a.dill'),
+          'ws/pkg/app.native/0/libx.so': path('src/libx.so'),
+        },
+      );
+
+      final list = launcher.stageKernelList(
+        runfiles: runfiles,
+        program: 'ws/pkg/app.dill',
+        keep: 'app.dill',
+        codeAssetLibraries: ['ws/pkg/app.native/0/libx.so'],
+        into: Directory(path('k')),
+      );
+
+      final placed = File(
+        [
+          File(list).parent.path,
+          'app.native',
+          '0',
+          'libx.so',
+        ].join(Platform.pathSeparator),
+      );
+      expect(placed.readAsStringSync(), 'library');
+    });
+  });
+
   group('junitXml', () {
     String event(Map<String, Object?> e) => jsonEncode(e);
 

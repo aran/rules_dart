@@ -222,8 +222,9 @@ String stageKernelList({
       final found = runfiles.rlocation(library);
       File(placed).parent.createSync(recursive: true);
       if (Platform.isWindows) {
-        // A link to a file needs a privilege Windows grants few accounts.
-        File(found).copySync(placed);
+        // A link to a file needs a privilege Windows grants few accounts. The
+        // library is a link where Bazel makes symlinks.
+        _copyFile(found, placed);
       } else {
         Link(placed).createSync(File(found).absolute.path);
       }
