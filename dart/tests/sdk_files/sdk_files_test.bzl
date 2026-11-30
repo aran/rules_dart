@@ -27,6 +27,7 @@ _EXPECTED = {
     "aot_compile": _DART + _DARTAOTRUNTIME + _DARTDEV + [
         "bin/snapshots/gen_kernel_aot.dart.snapshot",
         "bin/utils/gen_snapshot",
+        "revision",
     ],
     "kernel": _DARTAOTRUNTIME + [
         "bin/snapshots/frontend_server_aot.dart.snapshot",
