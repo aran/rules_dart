@@ -256,18 +256,6 @@ alias(
 )
 
 bzl_library(
-    name = "custom_sdks",
-    srcs = ["custom_sdks.bzl"],
-    visibility = ["//visibility:public"],
-)
-
-bzl_library(
-    name = "digest",
-    srcs = ["digest.bzl"],
-    visibility = ["//visibility:public"],
-)
-
-bzl_library(
     name = "repositories",
     srcs = ["repositories.bzl"],
     visibility = ["//visibility:public"],
@@ -395,4 +383,16 @@ bzl_library(
     srcs = ["providers.bzl"],
     visibility = ["//visibility:public"],
     deps = ["//dart/private:package_info"],
+)
+
+bzl_library(
+    name = "custom_sdks",
+    srcs = ["custom_sdks.bzl"],
+    visibility = ["//visibility:public"],
+)
+
+bzl_library(
+    name = "digest",
+    srcs = ["digest.bzl"],
+    visibility = ["//visibility:public"],
 )

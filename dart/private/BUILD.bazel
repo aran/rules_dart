@@ -598,6 +598,20 @@ bzl_library(
 )
 
 bzl_library(
+    name = "sdk_fetch",
+    srcs = ["sdk_fetch.bzl"],
+    visibility = ["//dart:__subpackages__"],
+    deps = ["//dart:digest"],
+)
+
+bzl_library(
+    name = "toolchain_selection",
+    srcs = ["toolchain_selection.bzl"],
+    visibility = ["//dart:__subpackages__"],
+    deps = ["//dart:digest"],
+)
+
+bzl_library(
     name = "exec_groups",
     srcs = ["exec_groups.bzl"],
     visibility = ["//dart:__subpackages__"],
@@ -637,20 +651,6 @@ bzl_library(
     name = "runtime",
     srcs = ["runtime.bzl"],
     visibility = ["//dart:__subpackages__"],
-)
-
-bzl_library(
-    name = "sdk_fetch",
-    srcs = ["sdk_fetch.bzl"],
-    visibility = ["//dart:__subpackages__"],
-    deps = ["//dart:digest"],
-)
-
-bzl_library(
-    name = "toolchain_selection",
-    srcs = ["toolchain_selection.bzl"],
-    visibility = ["//dart:__subpackages__"],
-    deps = ["//dart:digest"],
 )
 
 bzl_library(

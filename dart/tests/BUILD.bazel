@@ -192,3 +192,13 @@ bzl_library(
     visibility = ["//visibility:public"],
     deps = ["//dart/private:toolchains_repo"],
 )
+
+bzl_library(
+    name = "pub_files_directory",
+    srcs = ["pub_files_directory.bzl"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//dart/pub:pub_files_root",
+        "//dart/pub:pub_lock_package",
+    ],
+)

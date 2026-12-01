@@ -115,12 +115,6 @@ bzl_library(
 starlark_docs_test(name = "docs_test")
 
 bzl_library(
-    name = "pub_graph",
-    srcs = ["pub_graph.bzl"],
-    visibility = ["//visibility:public"],
-)
-
-bzl_library(
     name = "pub_cycle_plan",
     srcs = ["pub_cycle_plan.bzl"],
     visibility = ["//visibility:public"],
@@ -128,4 +122,10 @@ bzl_library(
         ":pub_graph",
         "//dart/ext:registry",
     ],
+)
+
+bzl_library(
+    name = "pub_graph",
+    srcs = ["pub_graph.bzl"],
+    visibility = ["//visibility:public"],
 )
