@@ -428,6 +428,13 @@ updates (both through `bazel run @rules_dart//dart/pub`).
 
 The hooks run overhead's tools, so there is no second pin to keep in step.
 
+The Windows test VMs download Git for Windows and bazelisk from their GitHub
+releases at the versions and digests `windowsGitInstaller` and
+`windowsBazelisk` in `overhead/vm/lib/create_vm.dart` name (`gh api
+repos/<owner>/<repo>/releases/latest` gives each asset's `digest`). Bump them
+with these tools, and check a VM made with `@overhead//vm:create_windows_vm`
+reaches `STARTUP_COMPLETE`.
+
 With the [multitool CLI](https://github.com/theoremlp/multitool) installed, run
 `multitool --lockfile ./overhead/multitool.lock.json update`.
 

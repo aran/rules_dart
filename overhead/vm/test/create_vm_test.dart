@@ -90,7 +90,9 @@ void main() {
     );
     // Dart's interpolation leaves no `$name` of its own behind.
     expect(script, isNot(contains(r'${')));
-    expect(script, contains(r'choco install -y --no-progress'));
+    expect(script, isNot(contains('choco')));
+    expect(script, contains(windowsGitInstaller.sha256));
+    expect(script, contains(windowsBazelisk.sha256));
   });
 
   test(

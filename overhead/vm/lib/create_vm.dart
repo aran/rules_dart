@@ -318,30 +318,61 @@ googet -noconfirm=true install google-compute-engine-ssh
 ${vm.specialize}
 ''';
 
+/// Git for Windows and bazelisk, which the Windows startup script downloads
+/// from their GitHub releases and checks against these digests. Bump them
+/// with the multitool tools (docs/CHORES.md).
+const windowsGitInstaller = (
+  url:
+      'https://github.com/git-for-windows/git/releases/download/'
+      'v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe',
+  sha256: '4666c08263a3d9e2b2631cc27a4b4b4fac67ce9815470b8fe10219dc09bd8b1f',
+);
+const windowsBazelisk = (
+  url:
+      'https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/'
+      'bazelisk-windows-amd64.exe',
+  sha256: '19ec714cfaae7bffbf9379c4f19cf7f7b22fce7f2573950f6815cb0da977e398',
+);
+
 /// The Windows startup script for [vm].
 ///
-/// Chocolatey's community feed sometimes hangs a `choco install` (seen: git,
-/// 43 minutes of CPU, nothing installed). Each install runs without its
-/// progress bar, logs to a file rather than to the guest agent's pipe, and has
-/// a 15-minute limit, tried twice, so a hang ends as `STARTUP_FAILED` naming
-/// the package rather than as a VM that never becomes ready.
+/// It installs nothing through Chocolatey: its community feed hung VMs at
+/// random (`choco install git` spun 43 minutes of CPU and installed nothing,
+/// twice in a dozen VMs). Each tool is downloaded from its publisher with
+/// curl, which gives up on a stalled transfer and retries, and is checked:
+/// Git and bazelisk against pinned digests, Microsoft's installers, whose
+/// URLs always serve the current release, by their Authenticode signature.
+/// Each installer has a time limit, so a hang ends as `STARTUP_FAILED`
+/// naming the step rather than as a VM that never becomes ready.
 String windowsStartupScript(WindowsVm vm) {
   String quoted(List<String> items) => items.map((i) => "'$i'").join(',');
   return '''
 \$ErrorActionPreference = "Stop"
 $windowsStep
-# Not named `choco`: PowerShell runs a function before a command of its name,
-# so its `choco install` would call itself.
-function Install-ChocoPackage([string]\$package, [string[]]\$more = @()) {
-    Step "choco install \$package" {
-        # Windows PowerShell turns a redirected native stderr line into an
-        # error, which "Stop" would make fatal.
-        \$ErrorActionPreference = "Continue"
-        foreach (\$try in 1, 2) {
-            choco install -y --no-progress --execution-timeout=900 \$package @more *>> C:\\choco_install.log
-            if (\$LASTEXITCODE -in 0, 1641, 3010) { break }
+function Get-Checked([string]\$url, [string]\$out, [string]\$sha256) {
+    # Windows' own curl: --speed-limit ends a stalled transfer, which
+    # Invoke-WebRequest never does.
+    curl.exe -fsSL --retry 5 --connect-timeout 30 --speed-limit 10000 --speed-time 60 --max-time 1200 -o \$out \$url
+    if (\$LASTEXITCODE -ne 0) { throw "curl exit \$LASTEXITCODE for \$url" }
+    if (\$sha256) {
+        \$got = (Get-FileHash \$out -Algorithm SHA256).Hash.ToLower()
+        if (\$got -ne \$sha256) { throw "\$url has sha256 \$got, not \$sha256" }
+    } else {
+        \$sig = Get-AuthenticodeSignature \$out
+        if (\$sig.Status -ne 'Valid' -or \$sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+            throw "\$url is not signed by Microsoft: \$(\$sig.Status) \$(\$sig.SignerCertificate.Subject)"
         }
     }
+}
+function Install-Checked([string]\$exe, [string[]]\$arguments, [int]\$minutes) {
+    \$p = Start-Process -FilePath \$exe -ArgumentList \$arguments -PassThru
+    # Read now: a process object reports no exit code without its handle.
+    \$null = \$p.Handle
+    if (-not \$p.WaitForExit(\$minutes * 60000)) {
+        \$p.Kill()
+        throw "\$exe ran past \$minutes minutes"
+    }
+    \$global:LASTEXITCODE = \$p.ExitCode
 }
 
 # Before anything builds: Defender's scan of a build's tens of thousands of
@@ -356,20 +387,38 @@ Step "long paths" {
     Set-ItemProperty -Path "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\FileSystem" -Name LongPathsEnabled -Value 1 -Type DWord -Force
 }
 
-Step "install Chocolatey" {
-    if (-not (Get-Command choco -ErrorAction SilentlyContinue)) {
-        Set-ExecutionPolicy Bypass -Scope Process -Force
-        [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
-        Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
+New-Item -ItemType Directory -Force -Path C:\\vm_setup, C:\\bazelisk | Out-Null
+
+# Git without its Unix tools on PATH (PathOption=Cmd): their link.exe and
+# find.exe shadow MSVC's and Windows', and break Bazel's C++ actions. Its
+# bash is BAZEL_SH.
+Step "install Git" {
+    if (-not (Test-Path "C:\\Program Files\\Git\\cmd\\git.exe")) {
+        Get-Checked '${windowsGitInstaller.url}' C:\\vm_setup\\git.exe '${windowsGitInstaller.sha256}'
+        Install-Checked C:\\vm_setup\\git.exe @('/VERYSILENT', '/NORESTART', '/NOCANCEL', '/SP-', '/SUPPRESSMSGBOXES', '/o:PathOption=Cmd') 15
     }
 }
 
-# Git without its Unix tools on PATH: their link.exe and find.exe shadow
-# MSVC's and Windows', and break Bazel's C++ actions. Its bash is BAZEL_SH.
-Install-ChocoPackage git
-Install-ChocoPackage bazelisk
-Install-ChocoPackage vcredist140
-Install-ChocoPackage visualstudio2022buildtools @('--package-parameters', '--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended')
+# bazelisk, as bazel: it runs the version each workspace's .bazelversion names.
+Step "install bazelisk" {
+    Get-Checked '${windowsBazelisk.url}' C:\\bazelisk\\bazel.exe '${windowsBazelisk.sha256}'
+    \$path = [System.Environment]::GetEnvironmentVariable("Path", "Machine")
+    if (\$path -notlike "*C:\\bazelisk*") {
+        [System.Environment]::SetEnvironmentVariable("Path", "\$path;C:\\bazelisk", "Machine")
+    }
+}
+
+Step "install the Visual C++ runtime" {
+    Get-Checked 'https://aka.ms/vs/17/release/vc_redist.x64.exe' C:\\vm_setup\\vc_redist.exe ''
+    Install-Checked C:\\vm_setup\\vc_redist.exe @('/install', '/quiet', '/norestart') 15
+}
+
+Step "install the Visual Studio C++ build tools" {
+    if (-not (Test-Path "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Tools\\MSVC")) {
+        Get-Checked 'https://aka.ms/vs/17/release/vs_buildtools.exe' C:\\vm_setup\\vs_buildtools.exe ''
+        Install-Checked C:\\vm_setup\\vs_buildtools.exe @('--quiet', '--wait', '--norestart', '--nocache', '--add', 'Microsoft.VisualStudio.Workload.VCTools', '--includeRecommended') 45
+    }
+}
 
 Step "Bazel environment" {
     [System.Environment]::SetEnvironmentVariable("BAZEL_VC", "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC", "Machine")
