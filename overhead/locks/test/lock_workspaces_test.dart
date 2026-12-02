@@ -220,6 +220,68 @@ git_override(module_name = "d", remote = "x", commit = "y")
     });
   });
 
+  group('untrackedModuleOptions', () {
+    const announced = '''
+INFO: Reading 'startup' options from /home/u/.bazelrc: --output_user_root=/b
+INFO: Options provided by the client:
+  Inherited 'common' options: --isatty=0 --terminal_columns=80
+INFO: Reading rc options for 'info' from /repo/e2e/demo/.bazelrc:
+  Inherited 'common' options: --lockfile_mode=error --registry=https://bcr.bazel.build
+INFO: Reading rc options for 'info' from /repo/e2e/demo/.bazelrc.user:
+  Inherited 'common' options: --override_module=rules_dart=/src/rules_dart --override_module rules_flutter=/src/rules_flutter
+INFO: Reading rc options for 'info' from /home/u/.bazelrc:
+  Inherited 'build' options: --registry=file:///mirror --disk_cache=/c
+release 9.3.3
+''';
+    bool tracked(String file) => file == '/repo/e2e/demo/.bazelrc';
+
+    test('finds module graph options of untracked rc files only', () {
+      final found = untrackedModuleOptions(announced, tracked);
+      expect(
+        [for (final o in found) '${o.file}: ${o.option}'],
+        [
+          '/repo/e2e/demo/.bazelrc.user: '
+              '--override_module=rules_dart=/src/rules_dart',
+          '/repo/e2e/demo/.bazelrc.user: '
+              '--override_module rules_flutter=/src/rules_flutter',
+          '/home/u/.bazelrc: --registry=file:///mirror',
+        ],
+      );
+    });
+
+    test('the client\'s own options and other flags are not rc files', () {
+      expect(untrackedModuleOptions(announced, (_) => true), isEmpty);
+      expect(
+        untrackedModuleOptions(
+          "INFO: Reading rc options for 'info' from /x/.bazelrc.user:\n"
+          "  Inherited 'common' options: --override_repository=a=/b "
+          '--registry_x=1\n',
+          (_) => false,
+        ),
+        isEmpty,
+      );
+    });
+  });
+
+  test('untrackedModuleOptions finds a config an untracked file defines', () {
+    const announced = """
+INFO: Reading rc options for 'info' from /repo/.bazelrc:
+  Inherited 'common' options: --config=local
+INFO: Found applicable config definition common:local in file /repo/.bazelrc.user: --override_module=rules_dart=/src/rules_dart --jobs=4
+INFO: Found applicable config definition common:ci in file /repo/.bazelrc: --registry=https://bcr.bazel.build
+""";
+    expect(
+      [
+        for (final o in untrackedModuleOptions(
+          announced,
+          (file) => file == '/repo/.bazelrc',
+        ))
+          '${o.file}: ${o.option}',
+      ],
+      ['/repo/.bazelrc.user: --override_module=rules_dart=/src/rules_dart'],
+    );
+  });
+
   group('unfetchablePin', () {
     // What Bazel 9.3 prints when a git_override names a commit the remote
     // does not have.

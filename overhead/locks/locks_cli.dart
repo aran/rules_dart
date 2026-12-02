@@ -15,7 +15,10 @@
 //
 // A check runs `bazel mod deps` and `bazel build --nobuild //...` with
 // `--lockfile_mode=error`; a refresh runs `bazel mod tidy` and then the same
-// two with `--lockfile_mode=update`. Bazel reads the rc files it always reads.
+// two with `--lockfile_mode=update`. Bazel reads the rc files it always reads,
+// but one the repository does not track (a `.bazelrc.user`, `~/.bazelrc`) must
+// not set `--override_module` or `--registry`: the lock would hold only on
+// this machine, so the workspace fails before any step runs.
 //
 // A workspace that fails on purpose holds a `lock_expected_failure.txt`
 // listing what its failure prints; a step that fails printing all of it
@@ -43,9 +46,13 @@ Future<void> runLocks({
     stderr.writeln('locks: git ls-files failed: ${listing.stderr}');
     exit(2);
   }
+  _tracked = (listing.stdout as String)
+      .split('\x00')
+      .where((p) => p.isNotEmpty)
+      .toSet();
   final rootModule = File('$_repo/MODULE.bazel');
   final workspaces = findWorkspaces(
-    (listing.stdout as String).split('\x00').where((p) => p.isNotEmpty),
+    _tracked,
     rootOverrides: rootModule.existsSync()
         ? localPathOverrides(rootModule.readAsStringSync())
         : const {},
@@ -103,11 +110,11 @@ Future<bool> _run(String workspace, List<LockStep> steps) async {
   // An extension that fails keeps whatever entry the lock had for it, stale
   // or not, so a workspace that fails on purpose is rewritten from nothing.
   final lock = File('$dir/MODULE.bazel.lock');
-  if (expected != null && steps == refreshSteps && lock.existsSync()) {
-    lock.deleteSync();
-  }
-
   try {
+    if (!await _readsNoUntrackedModuleOption(workspace, dir)) return false;
+    if (expected != null && steps == refreshSteps && lock.existsSync()) {
+      lock.deleteSync();
+    }
     return await _runSteps(workspace, dir, steps, expected) &&
         await _holdsNoHostPath(workspace, lock);
   } finally {
@@ -158,6 +165,51 @@ Future<bool> _runSteps(
   }
   return true;
 }
+
+/// Whether no rc file that Bazel reads in [dir] and the repository does not
+/// track changes the module graph. Prints each option that does.
+Future<bool> _readsNoUntrackedModuleOption(String workspace, String dir) async {
+  final info = await Process.run('bazel', [
+    'info',
+    '--announce_rc',
+    '--lockfile_mode=off',
+    'release',
+  ], workingDirectory: dir);
+  final output = '${info.stdout}\n${info.stderr}';
+  if (info.exitCode != 0) {
+    stderr.writeln('FAILED $workspace: bazel info exited ${info.exitCode}');
+    stderr.writeln(failureReport(output));
+    return false;
+  }
+  final found = untrackedModuleOptions(output, _isTracked);
+  if (found.isEmpty) return true;
+  stderr.writeln(
+    'FAILED $workspace: an rc file the repository does not track changes the '
+    'module graph, so the lock would hold only on this machine (a module '
+    'overridden to a directory gets no registry checksum). Move these aside '
+    'while checking or refreshing locks:',
+  );
+  for (final option in found) {
+    stderr.writeln('    ${option.file}: ${option.option}');
+  }
+  return false;
+}
+
+/// Whether [file], an absolute path Bazel named, is a file git tracks in the
+/// repository.
+bool _isTracked(String file) {
+  final path = file.replaceAll(r'\', '/');
+  for (final repo in {_repo, Directory(_repo).resolveSymbolicLinksSync()}) {
+    final root = repo.replaceAll(r'\', '/');
+    if (path.startsWith('$root/') &&
+        _tracked.contains(path.substring(root.length + 1))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+late final Set<String> _tracked;
 
 /// Whether [lock] holds no path of this machine: the checkout, Bazel's output
 /// root or the home directory. Prints each line that does.

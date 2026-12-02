@@ -191,6 +191,13 @@ workspace.
 `pub_locks` without `--refresh` runs `pub get --enforce-lockfile` on the pinned SDK; CI's
 `lockfiles` job runs both.
 
+Both read the rc files Bazel reads, but fail a workspace, before any step,
+where a file git does not track (a `.bazelrc.user`, `~/.bazelrc`) sets
+`--override_module` or `--registry`, naming the file: a module overridden to a
+directory gets no registry checksum, so the lock would hold only on that
+machine, and a check under the same override would pass it. Move such files
+aside for the refresh.
+
 The lock tool is built in the root workspace, so a refresh builds it with
 `--lockfile_mode=off`, which neither reads nor writes the root lock: a stale
 root lock cannot stop it. The tool then rewrites the root lock itself. A

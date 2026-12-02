@@ -119,6 +119,80 @@ final _unfetchablePin = RegExp(
   r"while working with @+([^:\s]+):\s*fatal: Could not parse object '([0-9a-f]+)'",
 );
 
+/// An option that changes the module graph a lock records, as an rc file the
+/// repository does not track sets it.
+class UntrackedModuleOption {
+  const UntrackedModuleOption(this.file, this.option);
+
+  /// The rc file, as Bazel names it.
+  final String file;
+
+  /// The option, as the file states it.
+  final String option;
+}
+
+/// The options among [announced] (the output of a Bazel command run with
+/// `--announce_rc`) that change the module graph, `--override_module` and
+/// `--registry`, set by an rc file for which [tracked] is false, directly or
+/// in the definition of a `--config` it expands.
+///
+/// A module overridden to a directory is never fetched from a registry, so
+/// the lock records no checksum for it and drops the ones it had; a check
+/// with the same override passes, and everyone else's build fails. Another
+/// registry records that registry's files. Either holds only on the machine
+/// whose rc file says so.
+List<UntrackedModuleOption> untrackedModuleOptions(
+  String announced,
+  bool Function(String file) tracked,
+) {
+  final found = <UntrackedModuleOption>[];
+  String? file;
+  for (final line in announced.split('\n')) {
+    if (_rcOptionsFrom.firstMatch(line) case final m?) {
+      file = m[1];
+      continue;
+    }
+    if (!line.startsWith('  ')) {
+      file = null;
+      continue;
+    }
+    final options = _rcOptions.firstMatch(line);
+    if (file == null || options == null || tracked(file)) continue;
+    found.addAll(_moduleGraphOptions(file, options[1]!));
+  }
+  // A `--config` expands where Bazel finds its definition, which an untracked
+  // file may hold though a tracked one asks for it.
+  for (final m in _configDefinition.allMatches(announced)) {
+    if (!tracked(m[1]!)) found.addAll(_moduleGraphOptions(m[1]!, m[2]!));
+  }
+  return found;
+}
+
+Iterable<UntrackedModuleOption> _moduleGraphOptions(
+  String file,
+  String options,
+) sync* {
+  final words = options.trim().split(RegExp(r'\s+'));
+  for (var i = 0; i < words.length; i++) {
+    final name = _moduleGraphOption.firstMatch(words[i]);
+    if (name == null) continue;
+    var option = words[i];
+    // `--override_module name=path`, its value the next word.
+    if (name[2] == null && i + 1 < words.length) option += ' ${words[++i]}';
+    yield UntrackedModuleOption(file, option);
+  }
+}
+
+final _rcOptionsFrom = RegExp(
+  r"^INFO: Reading rc options for '[^']*' from (.*):$",
+);
+final _rcOptions = RegExp(r"^  (?:Inherited )?'[^']*' options: (.*)$");
+final _configDefinition = RegExp(
+  r'^INFO: Found applicable config definition \S+ in file (.*?): (.*)$',
+  multiLine: true,
+);
+final _moduleGraphOption = RegExp(r'^--(override_module|registry)(=.*)?$');
+
 /// A line of a lock that holds a path on the machine that wrote it.
 class HostPath {
   const HostPath(this.line, this.path, this.root);
