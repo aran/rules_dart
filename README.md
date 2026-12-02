@@ -1605,6 +1605,22 @@ prints the seed it used
 it again repeats the order. Bazel caches a passing result, so add
 `--nocache_test_results` to shuffle a test that hasn't changed.
 
+### CPU time
+
+Bazel reports a test's wall time only, so a test slowed by a busy machine looks
+like a test that grew. Every `dart_test` also records the CPU it used: the user
+and system time of the launcher and every process it started, the test's
+included. Bazel keeps it with the result, in the test's
+`test.outputs_manifest/ANNOTATIONS` file under `bazel-testlogs`, and reports
+that file in the Build Event Protocol as `test.outputs_manifest__ANNOTATIONS`.
+It is one line of JSON:
+
+```json
+{"test_cpu":{"user_ms":3656,"system_ms":1283}}
+```
+
+A test that times out or is killed records none.
+
 ### Settings from dart_test.yaml
 
 The runner reads no `dart_test.yaml`, neither the package's nor one at the
@@ -3347,6 +3363,11 @@ The rule's launcher reads, joins or rewrites the program's kernel list with the
 - `writeKernelList` writes a list naming them.
 - `joinKernels` joins them for a process that takes a single kernel file. On
   Linux the joined program is in memory. Elsewhere it is a temporary file.
+
+The launcher records the test's CPU time (see [CPU time](#cpu-time)) with the
+`@rules_dart//dart/test_cpu` library (`package:test_cpu/test_cpu.dart`):
+`TestCpu.start` before it starts any process, and `annotate` when the test is
+done.
 
 The rule must also honour the `modular_kernel` escape hatch. It merges
 `MODULAR_KERNEL_ATTR` into its `attrs`. When `modular_kernel(ctx)` is false, no

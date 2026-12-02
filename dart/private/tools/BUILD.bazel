@@ -154,6 +154,7 @@ dart_binary(
     deps = [
         "//dart/kernel_list",
         "//dart/runfiles",
+        "//dart/test_cpu",
         "@ext_pub_deps//:ffi",
     ],
 )
@@ -175,6 +176,7 @@ dart_test(
     name = "test_runner_fixture",
     size = "small",
     main = "test_runner_fixture.dart",
+    deps = ["//dart/test_cpu"],
 )
 
 # What `test_runner_test` and `runner_snapshot_cache_test` run through their
@@ -221,6 +223,7 @@ dart_test(
     deps = [
         "//dart/kernel_list",
         "//dart/runfiles",
+        "//dart/test_cpu",
         "@ext_pub_deps//:ffi",
         "@ext_pub_deps//:test",
     ],

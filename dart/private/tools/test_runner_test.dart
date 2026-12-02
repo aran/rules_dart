@@ -308,6 +308,28 @@ void main(List<String> args) {
     });
   });
 
+  // Bazel keeps a test's wall time only; the launcher records its CPU, the
+  // test's included, beside the result.
+  test('annotates the CPU of the launcher and the test', () async {
+    final annotations = Directory.systemTemp.createTempSync('annotations.');
+    addTearDown(() => annotations.deleteSync(recursive: true));
+    final result = await Process.run(
+      launcher,
+      ['spin', '300'],
+      environment: {
+        'TEST_UNDECLARED_OUTPUTS_ANNOTATIONS_DIR': annotations.path,
+      },
+    );
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    final testUserUs = int.parse('${result.stdout}'.trim());
+    final annotation = jsonDecode(
+      File('${annotations.path}/test_cpu.part').readAsStringSync(),
+    ) as Map<String, Object?>;
+    final times = annotation['test_cpu'] as Map<String, Object?>;
+    expect(times['user_ms'], greaterThanOrEqualTo(testUserUs ~/ 1000));
+    expect(times['system_ms'], isA<int>());
+  });
+
   // A test that starts another target's launcher must not hand it this
   // launcher's settings, or that launcher runs this test's code.
   test('the test sees no RULES_DART_ variables but Bazel\'s own', () async {

@@ -1,0 +1,19 @@
+load("//dart:defs.bzl", "dart_library", "dart_test")
+
+# For launchers that run a test's program: total the CPU of the attempt and
+# record it as an undeclared output annotation. See lib/test_cpu.dart.
+dart_library(
+    name = "test_cpu",
+    srcs = ["lib/test_cpu.dart"],
+    visibility = ["//visibility:public"],
+)
+
+dart_test(
+    name = "test_cpu_test",
+    size = "small",
+    main = "test/test_cpu_test.dart",
+    deps = [
+        ":test_cpu",
+        "@ext_pub_deps//:test",
+    ],
+)

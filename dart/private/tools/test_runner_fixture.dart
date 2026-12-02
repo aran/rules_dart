@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:test_cpu/test_cpu.dart';
+
 /// Stands in for a compiled test `main` under `test_runner_test.dart`.
 ///
 /// - `stream`: announces itself on stdout and stderr, then echoes one line of
@@ -12,6 +14,8 @@ import 'dart:io';
 /// - `env`: prints the names of its environment variables, one a line.
 /// - `files`: prints the path of each file below its working directory, one a
 ///   line.
+/// - `spin <ms>`: keeps a core busy for `<ms>` milliseconds, then prints the
+///   user CPU time it has used, in microseconds.
 /// - nothing: passes, so that it runs as a test of its own.
 Future<void> main(List<String> args) async {
   switch (args) {
@@ -44,11 +48,19 @@ Future<void> main(List<String> args) async {
           file.path.substring(here.length + 1).replaceAll(r'\', '/'),
         );
       }
+    case ['spin', final ms]:
+      final clock = Stopwatch()..start();
+      var x = 0;
+      while (clock.elapsedMilliseconds < int.parse(ms)) {
+        x = (x * 31 + 7) & 0xffff;
+      }
+      stdout.writeln(x < 0 ? 0 : processCpu().user.inMicroseconds);
     case []:
       break;
     default:
       stderr.writeln(
-        'usage: stream | leak <release> | linger <release> | env | files',
+        'usage: stream | leak <release> | linger <release> | env | files | '
+        'spin <ms>',
       );
       exit(2);
   }

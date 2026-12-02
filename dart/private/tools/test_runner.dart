@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:kernel_list/kernel_list.dart';
 import 'package:runfiles/runfiles.dart';
+import 'package:test_cpu/test_cpu.dart';
 
 import 'launcher_config.dart';
 import 'runner_snapshot.dart';
@@ -29,6 +30,10 @@ import 'runner_snapshot.dart';
 /// snapshot cached on the machine, which the first run to find none trains
 /// (`runner_snapshot.dart`).
 ///
+/// When the test is done, the launcher records the CPU it and every process it
+/// started used as an undeclared output annotation, which Bazel keeps with the
+/// result (`package:test_cpu`).
+///
 /// The VM writes straight to this process's stdio rather than through it, so a
 /// test that hangs until Bazel kills it still leaves what it printed in
 /// test.log, and the launcher exits with the VM even if the test leaked a
@@ -41,6 +46,14 @@ import 'runner_snapshot.dart';
 late final String _packagesOption;
 
 Future<void> main(List<String> args) async {
+  // Before any process starts, so that each is counted (`test_cpu.dart`).
+  final TestCpu? cpu;
+  try {
+    cpu = TestCpu.start(Platform.environment);
+  } on TestCpuException catch (e) {
+    stderr.writeln('dart_test: $e');
+    exit(1);
+  }
   // Beside the executable rather than in the environment, so that a test run
   // as another target's `data` runs its own kernel (`launcher_config.dart`).
   final config = readLauncherConfig('dart_test');
@@ -130,6 +143,12 @@ Future<void> main(List<String> args) async {
     );
   }
   scratch.delete();
+  try {
+    cpu?.annotate();
+  } on TestCpuException catch (e) {
+    stderr.writeln('dart_test: $e');
+    exit(1);
+  }
   exit(launcherExitCode(code));
 }
 
