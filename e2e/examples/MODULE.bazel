@@ -53,12 +53,12 @@ local_path_override(
 # system libsqlite3 on Linux or Windows. rules_cc is needed for the
 # cc_shared_library load.
 bazel_dep(name = "sqlite3", version = "3.54.1")
-bazel_dep(name = "rules_cc", version = "0.2.28")
+bazel_dep(name = "rules_cc", version = "0.2.29")
 
 # On macOS, rules_cc leaves C++ to apple_support's toolchain. 2.9.0 builds that
 # toolchain's helper tools for macOS 11, the oldest Xcode 27's libc++ accepts
 # without a warning.
-bazel_dep(name = "apple_support", version = "2.12.0")
+bazel_dep(name = "apple_support", version = "2.13.0")
 
 # builders: the exemplars' pub dependencies, and the external-builder
 # fixture's own resolution of build, source_gen and analyzer, apart from
@@ -276,7 +276,7 @@ use_repo(pub, "cyc")
 
 # codegen: copy_to_directory for a package assembled by hand
 # (codegen/source_set_pkg), and the fixture packages' pub dependencies.
-bazel_dep(name = "bazel_lib", version = "3.8.0")
+bazel_dep(name = "bazel_lib", version = "3.9.0")
 
 pub.from_lock(
     name = "pub_deps",
