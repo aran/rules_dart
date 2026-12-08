@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:coverage/coverage.dart';
 
 // Shared by `coverage_converter` and `coverage_collector`: where a script of a
-// Dart program is in the workspace, and the LCOV tracefile of the lines it ran
-// that its source does not exclude with `// coverage:ignore-line`,
+// Dart program is in the workspace, and the LCOV tracefile of the lines and
+// branches it ran that its source does not exclude with `// coverage:ignore-line`,
 // `ignore-start`/`ignore-end` or `ignore-file`, as `dart test --coverage-path`
 // leaves them out.
 
@@ -102,32 +102,48 @@ class _SourceResolver extends Resolver {
 }
 
 /// [hits] as an LCOV tracefile of the scripts [sources] places, in path
-/// order, lines ascending, without the lines and files their sources ignore.
+/// order, lines and branches ascending, without the lines and files their
+/// sources ignore.
 String lcov(Map<String, HitMap> hits, CoverageSources sources) {
   hits = hits.filterIgnored(
     ignoredLinesInFilesCache: {},
     resolver: _SourceResolver(sources),
   );
-  final byPath = <String, Map<int, int>>{};
+  final byPath = <String, ({Map<int, int> lines, Map<int, int> branches})>{};
+  void add(Map<int, int> into, Map<int, int>? counts) {
+    for (final MapEntry(key: line, value: count) in (counts ?? {}).entries) {
+      into[line] = (into[line] ?? 0) + count;
+    }
+  }
+
   for (final MapEntry(key: script, value: hitMap) in hits.entries) {
     final path = sources.pathOf(script);
     if (path == null) continue;
-    final lines = byPath.putIfAbsent(path, () => {});
-    for (final MapEntry(key: line, value: count) in hitMap.lineHits.entries) {
-      lines[line] = (lines[line] ?? 0) + count;
-    }
+    final file = byPath.putIfAbsent(path, () => (lines: {}, branches: {}));
+    add(file.lines, hitMap.lineHits);
+    add(file.branches, hitMap.branchHits);
   }
   final out = StringBuffer();
   for (final path in byPath.keys.toList()..sort()) {
-    final lines = byPath[path]!;
+    final (:lines, :branches) = byPath[path]!;
     out.writeln('SF:$path');
     for (final line in lines.keys.toList()..sort()) {
       out.writeln('DA:$line,${lines[line]}');
     }
     out
       ..writeln('LH:${lines.values.where((c) => c > 0).length}')
-      ..writeln('LF:${lines.length}')
-      ..writeln('end_of_record');
+      ..writeln('LF:${lines.length}');
+    // The VM reports where blocks start, and package:coverage counts them by
+    // line: one branch, numbered 0 in block 0, for each line that starts any.
+    if (branches.isNotEmpty) {
+      for (final line in branches.keys.toList()..sort()) {
+        out.writeln('BRDA:$line,0,0,${branches[line]}');
+      }
+      out
+        ..writeln('BRF:${branches.length}')
+        ..writeln('BRH:${branches.values.where((c) => c > 0).length}');
+    }
+    out.writeln('end_of_record');
   }
   return out.toString();
 }

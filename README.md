@@ -1747,9 +1747,9 @@ modules (see [Linking programs from modules](#linking-programs-from-modules)).
 
 ### Coverage
 
-`bazel coverage` runs `dart_test` targets and records the lines they run. There
-is nothing to install. The hermetic Dart VM counts what runs, and the collector
-is built from rules_dart's pinned `package:coverage`.
+`bazel coverage` runs `dart_test` targets and records the lines and branches
+they run. There is nothing to install. The hermetic Dart VM counts what runs,
+and the collector is built from rules_dart's pinned `package:coverage`.
 
 ```sh
 bazel coverage --combined_report=lcov //...
@@ -1763,8 +1763,13 @@ them.
 The report covers the `srcs` of every `dart_library` a test reaches through
 `deps`, for the libraries `--instrumentation_filter` selects. By default those
 are the libraries in the packages named on the command line. Each file is
-listed under its path in the workspace. It counts lines only, with no function
-or branch counts.
+listed under its path in the workspace. There are no function counts.
+
+A branch is a block the Dart VM saw start, such as a function's body or the
+block of an `if` or an `else`. The VM records neither side of `a ? b : c`, nor an
+`if` with no `else` falling through. As in `dart test --branch-coverage`, the
+branches are counted by line, one `BRDA` record a line. A line where one block
+ran and another did not counts as run.
 
 Two kinds of file are left out unless you ask for them, as for every Bazel
 language:
@@ -3440,7 +3445,8 @@ coverage_converter --hitmaps=<dir> --sources=<sources> --output=$COVERAGE_DIR/<n
 ```
 
 `--hitmaps` is searched for `*.json` at any depth. If one script appears in
-several files, its counts add. `--output` must end in `.dat` and be in
+several files, its counts add. The report has branches where the JSON does,
+which is when `collect` was asked for them (`branchCoverage: true`). `--output` must end in `.dat` and be in
 `COVERAGE_DIR`.
 
 Bazel's `COVERAGE_MANIFEST` must be set, and so must the test's runfiles

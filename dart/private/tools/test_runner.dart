@@ -476,10 +476,11 @@ Future<int> _runDirectly(
   return vm.exitCode;
 }
 
-/// A run under `bazel coverage`: the test's line coverage, collected by the
-/// tools `dart_test` ships under coverage, lands in `COVERAGE_DIR` as an
-/// LCOV tracefile, which Bazel's coverage runner merges into the test's
-/// `coverage.dat` (`coverage_collector.dart`, `coverage_converter.dart`).
+/// A run under `bazel coverage`: the test's line and branch coverage,
+/// collected by the tools `dart_test` ships under coverage, lands in
+/// `COVERAGE_DIR` as an LCOV tracefile, which Bazel's coverage runner merges
+/// into the test's `coverage.dat` (`coverage_collector.dart`,
+/// `coverage_converter.dart`).
 class CoverageRun {
   CoverageRun._(
     this.collector,
@@ -657,7 +658,10 @@ Future<int> _runUnderRunner({
     ],
     // The runner collects each suite's coverage itself, before it ends the
     // suite's isolate.
-    if (coverage != null) '--coverage=${coverage.runnerDirectory}',
+    if (coverage != null) ...[
+      '--coverage=${coverage.runnerDirectory}',
+      '--branch-coverage',
+    ],
     testPath,
   ];
   final runEnvironment = {

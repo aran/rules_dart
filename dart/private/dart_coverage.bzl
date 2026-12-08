@@ -1,4 +1,5 @@
-"""What a Dart test rule needs to report line coverage under `bazel coverage`.
+"""What a Dart test rule needs to report line and branch coverage under
+`bazel coverage`.
 
 A test collects coverage from a Dart VM and writes it as an LCOV tracefile to
 `$COVERAGE_DIR/<name>.dat`, which Bazel's coverage runner merges into the test's

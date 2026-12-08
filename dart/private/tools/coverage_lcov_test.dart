@@ -123,8 +123,82 @@ void main() {
     );
   });
 
+  test('lcov writes each line that starts a block as a branch, merged', () {
+    source('_main/app/lib/app.dart', '\n\n\n\n\n');
+    source('_main/app/test/app_test.dart', '\n\n');
+    final report = lcov({
+      'package:app/app.dart': HitMap(
+        {1: 1, 2: 1, 4: 0},
+        null,
+        null,
+        {1: 1, 2: 1, 4: 0},
+      ),
+      'org-dartlang-root:///app/lib/app.dart': HitMap(
+        {1: 1, 5: 0},
+        null,
+        null,
+        {1: 2, 5: 0},
+      ),
+      // Collected without branch coverage: its lines only.
+      'org-dartlang-root:///app/test/app_test.dart': HitMap({2: 1}),
+    }, sources);
+    expect(
+      report,
+      'SF:app/lib/app.dart\n'
+      'DA:1,2\n'
+      'DA:2,1\n'
+      'DA:4,0\n'
+      'DA:5,0\n'
+      'LH:2\n'
+      'LF:4\n'
+      'BRDA:1,0,0,3\n'
+      'BRDA:2,0,0,1\n'
+      'BRDA:4,0,0,0\n'
+      'BRDA:5,0,0,0\n'
+      'BRF:4\n'
+      'BRH:2\n'
+      'end_of_record\n'
+      'SF:app/test/app_test.dart\n'
+      'DA:2,1\n'
+      'LH:1\n'
+      'LF:1\n'
+      'end_of_record\n',
+    );
+  });
+
   group('lcov leaves out what the source ignores', () {
     String report(Map<String, HitMap> hits) => lcov(hits, placed());
+
+    test('the branches on the lines it ignores', () {
+      source(
+        '_main/app/lib/app.dart',
+        'int a(bool b) {\n'
+            '  if (b) { // coverage:ignore-line\n'
+            '    return 1;\n'
+            '  }\n'
+            '  return 0;\n'
+            '}\n',
+      );
+      expect(
+        report({
+          'package:app/app.dart': HitMap(
+            {1: 1, 2: 1, 5: 1},
+            null,
+            null,
+            {1: 1, 2: 1},
+          ),
+        }),
+        'SF:app/lib/app.dart\n'
+        'DA:1,1\n'
+        'DA:5,1\n'
+        'LH:2\n'
+        'LF:2\n'
+        'BRDA:1,0,0,1\n'
+        'BRF:1\n'
+        'BRH:1\n'
+        'end_of_record\n',
+      );
+    });
 
     test('a line marked coverage:ignore-line', () {
       source(

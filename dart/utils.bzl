@@ -304,7 +304,7 @@ PATH_MAPPING = _PATH_MAPPING
 derive_package_root = _derive_package_root
 derive_package_name = _derive_package_name
 
-# Line coverage under `bazel coverage`, for a test rule that collects it from a
+# Line and branch coverage under `bazel coverage`, for a test rule that collects it from a
 # Dart VM of its own (a Flutter test's, say) and converts it with
 # `@rules_dart//dart:coverage_converter`.
 #

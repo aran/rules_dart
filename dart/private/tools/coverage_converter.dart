@@ -5,8 +5,8 @@ import 'package:runfiles/runfiles.dart';
 
 import 'coverage_lcov.dart';
 
-/// Converts line coverage that a Dart VM reported, as `package:coverage` writes
-/// it, into the LCOV tracefile Bazel's coverage runner merges, naming each
+/// Converts line and branch coverage that a Dart VM reported, as
+/// `package:coverage` writes it, into the LCOV tracefile Bazel's coverage runner merges, naming each
 /// file by its path in the workspace.
 ///
 ///     coverage_converter --hitmaps=<dir> --sources=<file> --output=<file>
@@ -18,8 +18,9 @@ import 'coverage_lcov.dart';
 /// * `--hitmaps=<dir>`: a directory holding the coverage, in files ending
 ///   `.json` at any depth. Each file is what `package:coverage`'s `collect`
 ///   returns, JSON with a `coverage` list of `{source, script, hits}` entries,
-///   `hits` being line and hit-count pairs flattened; the counts of one script
-///   in several files add. A directory that does not exist is an empty report
+///   `hits` being line and hit-count pairs flattened, and `branchHits`, when
+///   it was collected with branch coverage, the same for the lines that start
+///   a block; the counts of one script in several files add. A directory that does not exist is an empty report
 ///   (a test run that ran no suite collected none).
 /// * `--sources=<file>`: the file `test_coverage` in `@rules_dart//dart:utils.bzl`
 ///   writes, which names where each package's `lib/` directories are and the

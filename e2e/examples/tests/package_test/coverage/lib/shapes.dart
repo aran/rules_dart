@@ -29,3 +29,17 @@ int scaled(int length) {
   return length * factor;
 }
 // coverage:ignore-end
+
+/// Whether a [width] by [height] rectangle is a square; the plain-`main()`
+/// test asks only of a square, so the statement for any other never runs.
+bool isSquare(int width, int height) {
+  if (width != height) return false; // branch not taken
+  return true;
+}
+
+/// The longer side; the `package:test` test asks only of a wide rectangle, so
+/// the statement for a wide one runs.
+int longer(int width, int height) {
+  if (width >= height) return width; // branch taken
+  return height;
+}

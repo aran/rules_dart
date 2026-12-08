@@ -9,9 +9,9 @@ import 'package:vm_service/vm_service_io.dart';
 
 import 'coverage_lcov.dart';
 
-/// Collects a plain-`main()` `dart_test`'s line coverage under `bazel coverage`
-/// and writes it as an LCOV tracefile, which Bazel's coverage runner merges
-/// into the test's `coverage.dat`.
+/// Collects a plain-`main()` `dart_test`'s line and branch coverage under
+/// `bazel coverage` and writes it as an LCOV tracefile, which Bazel's coverage
+/// runner merges into the test's `coverage.dat`.
 ///
 /// `--service-info=<file> --sources=<file> --output=<file> -- <vm command>`
 /// runs the VM, which the command starts with its service on, writing where it
@@ -104,7 +104,14 @@ Future<Map<String, HitMap>?> _collectOnExit(
       if (exited()) return null;
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
-    final json = await collect(uri, false, false, false, const {});
+    final json = await collect(
+      uri,
+      false,
+      false,
+      false,
+      const {},
+      branchCoverage: true,
+    );
     final hits = await HitMap.parseJson(
       (json['coverage'] as List).cast<Map<String, dynamic>>(),
     );
