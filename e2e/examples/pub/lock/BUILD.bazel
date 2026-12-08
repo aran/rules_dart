@@ -37,7 +37,7 @@ dart_test(
         "PURLS": " ".join([
             "pkg:pub/collection@1.19.1?checksum=sha256:2f5709ae4d3d59dd8f7cd309b4e023046b57d8a6c82130785d2b0e5868084e76",
             "pkg:pub/path@1.9.1?checksum=sha256:75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5",
-            "pkg:pub/very_good_analysis@11.0.0?checksum=sha256:0bd5eb8d6be76aa0d71e70cbdae6cac8f784f761170568e3c2214a6948c7f6d3",
+            "pkg:pub/very_good_analysis@11.1.0?checksum=sha256:352e9305e051c8183b2abed1802a1759c9111d0df39d99de14991af3e89e4f0d",
         ]),
         "SDK_PURL_PREFIX": "pkg:generic/dart-sdk@3.14.3?checksum=sha256:",
     },

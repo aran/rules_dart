@@ -25,8 +25,8 @@ pub = use_extension("@rules_dart//dart/pub:extensions.bzl", "pub")
 # anything that compiles.
 pub.package(
     name = "very_good_analysis",
-    sha256 = "0bd5eb8d6be76aa0d71e70cbdae6cac8f784f761170568e3c2214a6948c7f6d3",
-    version = "11.0.0",
+    sha256 = "352e9305e051c8183b2abed1802a1759c9111d0df39d99de14991af3e89e4f0d",
+    version = "11.1.0",
 )
 use_repo(pub, "very_good_analysis")
 
@@ -83,8 +83,8 @@ pub.package(
 )
 pub.package(
     name = "native_toolchain_cmake",
-    sha256 = "8ba223410102665483e873b83d2156720233a6a0181c07f9dc41cb2e961336b0",
-    version = "0.3.2",
+    sha256 = "86748a3c54f15a332100deeb1e2f33f6286d2727f39876f5b60d1bd04510705a",
+    version = "0.3.4",
 )
 pub.package(
     name = "change_case",
