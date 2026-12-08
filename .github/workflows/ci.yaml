@@ -315,14 +315,14 @@ jobs:
             echo "ERROR: build should have failed: b's and older's locks are raised and the root makes that an error"
             exit 1
           fi
-          echo "$out" | grep -q "newer than the root module asks for"
+          grep -q "newer than the root module asks for" <<<"$out"
           # A root lock raised by another root lock.
-          echo "$out" | grep -qF "1.9.0, from the lock \`//b:pubspec.lock\`"
-          echo "$out" | grep -qF "bazel run @rules_dart//dart/pub -- upgrade --directory=b path"
+          grep -qF "1.9.0, from the lock \`//b:pubspec.lock\`" <<<"$out"
+          grep -qF "bazel run @rules_dart//dart/pub -- upgrade --directory=b path" <<<"$out"
           # A root lock raised by a dependency module's `pub.package()`.
-          echo "$out" | grep -qF "2.0.1, from the lock \`//older:pubspec.lock\`"
-          echo "$out" | grep -qF "2.0.2, from \`pub.package()\` in module \`dep_mod\`"
-          echo "$out" | grep -qF "bazel run @rules_dart//dart/pub -- upgrade --directory=older tuple"
+          grep -qF "2.0.1, from the lock \`//older:pubspec.lock\`" <<<"$out"
+          grep -qF "2.0.2, from \`pub.package()\` in module \`dep_mod\`" <<<"$out"
+          grep -qF "bazel run @rules_dart//dart/pub -- upgrade --directory=older tuple" <<<"$out"
           # The commands the error gives run while the pub extension refuses
           # the locks, and once they have, the build succeeds. Without a
           # runfiles tree, as on Windows by default, they find the SDK through
@@ -338,11 +338,11 @@ jobs:
           # The lock would replay the extension without running it, and the
           # warning with it.
           out=$(bazel build --lockfile_mode=off //... 2>&1) || { echo "$out"; exit 1; }
-          echo "$out" | grep -q "Package \"tuple\" is built at 2.0.2, newer than the root module asks for"
-          echo "$out" | grep -qF "2.0.1, from \`pub.package()\` in the root module"
-          echo "$out" | grep -qF "2.0.2, from the lock \`//:pubspec.lock\` in module \`mod_c\`"
+          grep -q "Package \"tuple\" is built at 2.0.2, newer than the root module asks for" <<<"$out"
+          grep -qF "2.0.1, from \`pub.package()\` in the root module" <<<"$out"
+          grep -qF "2.0.2, from the lock \`//:pubspec.lock\` in module \`mod_c\`" <<<"$out"
           # Raising a dependency's request says nothing.
-          if echo "$out" | grep -q "Package \"path\""; then
+          if grep -q "Package \"path\"" <<<"$out"; then
             echo "ERROR: raising mod_b's request of path printed a message"
             exit 1
           fi
@@ -353,7 +353,7 @@ jobs:
           # The lock would replay the extension without running it.
           out=$(bazel build --lockfile_mode=off //pub_versions/override_root_lock/... 2>&1) || { echo "$out"; exit 1; }
           # Raising a dependency's request says nothing, as in Bazel.
-          if echo "$out" | grep -q "Package \"path\""; then
+          if grep -q "Package \"path\"" <<<"$out"; then
             echo "ERROR: raising dep_mod's request of path printed a message"
             exit 1
           fi
@@ -365,8 +365,8 @@ jobs:
             echo "ERROR: build should have failed: newer_dep requests a newer Dart SDK than the root pins"
             exit 1
           fi
-          echo "$out" | grep -q "newer_dep requests 99.0.0"
-          echo "$out" | grep -q "allow_upgrade_by_dependencies = True"
+          grep -q "newer_dep requests 99.0.0" <<<"$out"
+          grep -q "allow_upgrade_by_dependencies = True" <<<"$out"
           echo "OK: expected toolchain upgrade refusal detected"
       - name: custom_sdk — expect each declared Dart SDK a build cannot use to fail when used, saying what is wrong and the fix
         working-directory: e2e/failures/custom_sdk
@@ -381,7 +381,7 @@ jobs:
               exit 1
             fi
             for text in "$@"; do
-              echo "$out" | grep -qF -- "$text" || { echo "$out"; echo "ERROR: '$sdk' did not say: $text"; exit 1; }
+              grep -qF -- "$text" <<<"$out" || { echo "$out"; echo "ERROR: '$sdk' did not say: $text"; exit 1; }
             done
           }
           target=(//:value_test)
@@ -399,9 +399,9 @@ jobs:
           # machine, the last one tried, not for the one tried first.
           target=(//:value_test --extra_execution_platforms=//:windows_arm64)
           expect no_checksums 'Dart SDK "no_checksums" has no checksum for its' "sdk_sha256"
-          if echo "$out" | grep -qF 'windows-arm64'; then echo "$out"; echo "ERROR: named the first platform tried, not this machine"; exit 1; fi
+          if grep -qF 'windows-arm64' <<<"$out"; then echo "$out"; echo "ERROR: named the first platform tried, not this machine"; exit 1; fi
           expect no_host 'Dart SDK "no_host" has no SDK for' 'dart.custom_sdk(name = "no_host"'
-          if echo "$out" | grep -qF 'windows-arm64'; then echo "$out"; echo "ERROR: named the first platform tried, not this machine"; exit 1; fi
+          if grep -qF 'windows-arm64' <<<"$out"; then echo "$out"; echo "ERROR: named the first platform tried, not this machine"; exit 1; fi
           expect no_path 'Dart SDK "no_path" is a checkout, and DART_CHECKOUT is not set'
           target=(//:uses_unsupplied)
           expect dart "nothing supplies"
@@ -461,7 +461,7 @@ jobs:
             echo "ERROR: build should have failed: the analyzer reports a reference through a doc import"
             exit 1
           fi
-          echo "$out" | grep -qF "'Other' comes from the doc import of" || { echo "$out"; exit 1; }
+          grep -qF "'Other' comes from the doc import of" <<<"$out" || { echo "$out"; exit 1; }
           echo "OK: the false comment_references explained"
       - name: root_settings/pub_unsupplied — expect a dependency on an unsupplied sdk package to fail
         working-directory: e2e/root_settings
@@ -470,7 +470,7 @@ jobs:
             echo "ERROR: build should have failed: xml depends on the sdk package petitparser"
             exit 1
           fi
-          echo "$out" | grep -q "nothing supplies \`petitparser\`"
+          grep -q "nothing supplies \`petitparser\`" <<<"$out"
           echo "OK: expected unsupplied dependency detected"
       - name: pub_lock_resolve_invalid — expect unnamed, twice-named and wrongly named packages to fail, naming each
         working-directory: e2e/failures/pub_lock_resolve_invalid
@@ -479,11 +479,11 @@ jobs:
             echo "ERROR: build should have failed: models named nowhere, utils twice, http not locked, path not a path package"
             exit 1
           fi
-          echo "$out" | grep -qF "it lists \`models\` as a \`path\` package"
-          echo "$out" | grep -qF "build_from_pubspec = [\"models\"]"
-          echo "$out" | grep -qF "\`resolve\` maps \`http\`, which the lock does not list"
-          echo "$out" | grep -qF "\`build_from_pubspec\` names \`path\`, which the lock does not list as \`path\`"
-          echo "$out" | grep -qF "\`utils\` is named in \`build_from_pubspec\` and \`ignored\`"
+          grep -qF "it lists \`models\` as a \`path\` package" <<<"$out"
+          grep -qF "build_from_pubspec = [\"models\"]" <<<"$out"
+          grep -qF "\`resolve\` maps \`http\`, which the lock does not list" <<<"$out"
+          grep -qF "\`build_from_pubspec\` names \`path\`, which the lock does not list as \`path\`" <<<"$out"
+          grep -qF "\`utils\` is named in \`build_from_pubspec\` and \`ignored\`" <<<"$out"
           echo "OK: expected resolve errors detected"
       - name: pub/path — expect a path package with a BUILD file of its own to be refused
         working-directory: e2e/examples
@@ -492,7 +492,7 @@ jobs:
             echo "ERROR: build should have refused has_build, which has a BUILD file"
             exit 1
           fi
-          echo "$out" | grep -qF 'has a Bazel build of its own (lib/BUILD.bazel)'
+          grep -qF 'has a Bazel build of its own (lib/BUILD.bazel)' <<<"$out"
           echo "OK: path package with a Bazel build refused"
       # Every pub package is pinned and locked alike in every lock: a lock entry
       # or a `pub.package()` without a digest, a git entry without a commit, or
@@ -504,28 +504,28 @@ jobs:
             echo "ERROR: build should have refused path's and meta's missing sha256, foo's abbreviated resolved-ref, the locks' disagreements on tuple, bar, baz, registry, from_outside, from_path and from_path_git, the declaration of runfiles, and the hubs dart_pub_index and path"
             exit 1
           fi
-          echo "$out" | grep -qF 'No sha256 is pinned for pub package "path"'
-          echo "$out" | grep -qF 'https://pub.dev/api/packages/path/versions/1.9.1'
-          echo "$out" | grep -qF 'No sha256 is pinned for pub package "meta"'
-          echo "$out" | grep -qF 'resolved-ref "a1b2c3d", which is not a full commit id'
-          echo "$out" | grep -qF 'Package "tuple" 2.0.2 has conflicting sha256 digests'
-          echo "$out" | grep -qF 'Git package "bar" is locked differently across lock files'
-          echo "$out" | grep -qF 'Package "baz" is a git package in'
-          echo "$out" | grep -qF 'Package "registry" is fetched from different registries'
-          echo "$out" | grep -qF 'https://private.example.com, from the lock'
-          if echo "$out" | grep -qF 'Package "renamed"'; then
+          grep -qF 'No sha256 is pinned for pub package "path"' <<<"$out"
+          grep -qF 'https://pub.dev/api/packages/path/versions/1.9.1' <<<"$out"
+          grep -qF 'No sha256 is pinned for pub package "meta"' <<<"$out"
+          grep -qF 'resolved-ref "a1b2c3d", which is not a full commit id' <<<"$out"
+          grep -qF 'Package "tuple" 2.0.2 has conflicting sha256 digests' <<<"$out"
+          grep -qF 'Git package "bar" is locked differently across lock files' <<<"$out"
+          grep -qF 'Package "baz" is a git package in' <<<"$out"
+          grep -qF 'Package "registry" is fetched from different registries' <<<"$out"
+          grep -qF 'https://private.example.com, from the lock' <<<"$out"
+          if grep -qF 'Package "renamed"' <<<"$out"; then
             echo "ERROR: pub.dev and pub.dartlang.org are one registry"
             exit 1
           fi
-          echo "$out" | grep -qF 'Package "from_outside" is built from different directories'
-          echo "$out" | grep -qF 'Package "from_path" is built from @@//from_path by the lock'
-          echo "$out" | grep -qF 'lists it as a hosted package'
-          echo "$out" | grep -qF 'Package "from_path_git" is built from @@//from_path_git by the lock'
-          echo "$out" | grep -qF 'lists it as a git package'
-          echo "$out" | grep -qF '(in the root module) names a package rules_dart publishes'
-          echo "$out" | grep -qF '@rules_dart//dart/runfiles'
-          echo "$out" | grep -qF "\`pub.from_lock(name = \"dart_pub_index\")\` (in the root module) names its hub as the extension names the repositories every hub shares"
-          echo "$out" | grep -qF "\`pub.from_lock(name = \"path\")\` (in the root module) names its hub as \`pub.package(name = \"path\")\` (in the root module)"
+          grep -qF 'Package "from_outside" is built from different directories' <<<"$out"
+          grep -qF 'Package "from_path" is built from @@//from_path by the lock' <<<"$out"
+          grep -qF 'lists it as a hosted package' <<<"$out"
+          grep -qF 'Package "from_path_git" is built from @@//from_path_git by the lock' <<<"$out"
+          grep -qF 'lists it as a git package' <<<"$out"
+          grep -qF '(in the root module) names a package rules_dart publishes' <<<"$out"
+          grep -qF '@rules_dart//dart/runfiles' <<<"$out"
+          grep -qF "\`pub.from_lock(name = \"dart_pub_index\")\` (in the root module) names its hub as the extension names the repositories every hub shares" <<<"$out"
+          grep -qF "\`pub.from_lock(name = \"path\")\` (in the root module) names its hub as \`pub.package(name = \"path\")\` (in the root module)" <<<"$out"
           echo "OK: every refusal named in one failure"
       - name: fixtures/pub_missing_dep — expect a pub.package() whose pubspec depends on an unsupplied package to be refused
         working-directory: e2e/examples
@@ -534,7 +534,7 @@ jobs:
             echo "ERROR: build should have refused provider's dependency on flutter"
             exit 1
           fi
-          bazel build @provider//:provider 2>&1 | grep -q "nothing supplies \`flutter\`"
+          grep -q "nothing supplies \`flutter\`" < <(bazel build @provider//:provider 2>&1)
           echo "OK: unsupplied pub.package() dependency refused"
       - name: fixtures/pub_cycle_refused — expect an undeclared cycle, a stale declaration, part of a cycle and a cycle through a resolve target, inside or outside the workspace, to be refused
         working-directory: e2e/examples
@@ -545,12 +545,12 @@ jobs:
               exit 1
             fi
           done
-          bazel build @refused_cycles//:left 2>&1 | grep -qF 'pub.cycle(packages = ["left", "right"])'
-          bazel build @refused_cycles//:old_a 2>&1 | grep -qF "\`old_a\` is in no cycle"
-          bazel build @refused_cycles//:tri_a 2>&1 | grep -qF 'pub.cycle(packages = ["tri_a", "tri_b", "tri_c"])'
-          bazel build @refused_cycles//:theirs 2>&1 | grep -qF "move it from \`resolve\` to \`build_from_pubspec\`"
-          bazel build @refused_cycles//:outside_theirs 2>&1 | grep -qF "move it from \`resolve\` to \`build_from_pubspec\`"
-          bazel build //fixtures/pub_cycle_refused/mine 2>&1 | grep -qF 'pub.cycle(packages = ["mine", "theirs"])'
+          grep -qF 'pub.cycle(packages = ["left", "right"])' < <(bazel build @refused_cycles//:left 2>&1)
+          grep -qF "\`old_a\` is in no cycle" < <(bazel build @refused_cycles//:old_a 2>&1)
+          grep -qF 'pub.cycle(packages = ["tri_a", "tri_b", "tri_c"])' < <(bazel build @refused_cycles//:tri_a 2>&1)
+          grep -qF "move it from \`resolve\` to \`build_from_pubspec\`" < <(bazel build @refused_cycles//:theirs 2>&1)
+          grep -qF "move it from \`resolve\` to \`build_from_pubspec\`" < <(bazel build @refused_cycles//:outside_theirs 2>&1)
+          grep -qF 'pub.cycle(packages = ["mine", "theirs"])' < <(bazel build //fixtures/pub_cycle_refused/mine 2>&1)
           echo "OK: undeclared and misdeclared cycles refused"
       - name: kernel_source_refused — expect a dart_kernel_source naming both or neither of dart_version and path, or a path that is no checkout, to be refused
         working-directory: e2e/examples
@@ -561,9 +561,9 @@ jobs:
               exit 1
             fi
           done
-          bazel build @both//:outline_tool 2>&1 | grep -q "give exactly one of \`dart_version\` and \`path\`, both were given"
-          bazel build @neither//:outline_tool 2>&1 | grep -q "give exactly one of \`dart_version\` and \`path\`, neither was"
-          bazel build @not_a_checkout//:outline_tool 2>&1 | grep -q "/usr has no pkg/kernel/pubspec.yaml"
+          grep -q "give exactly one of \`dart_version\` and \`path\`, both were given" < <(bazel build @both//:outline_tool 2>&1)
+          grep -q "give exactly one of \`dart_version\` and \`path\`, neither was" < <(bazel build @neither//:outline_tool 2>&1)
+          grep -q "/usr has no pkg/kernel/pubspec.yaml" < <(bazel build @not_a_checkout//:outline_tool 2>&1)
           echo "OK: dart_kernel_source misuse refused"
       # A link hook that refuses the program's recorded uses fails the build,
       # and its own message reaches the user.
@@ -574,7 +574,7 @@ jobs:
             echo "ERROR: build should have failed in glyphs' link hook"
             exit 1
           fi
-          bazel build //native_hooks:dynamic_app_assets 2>&1 | grep -q "a Glyph is constructed at run time"
+          grep -q "a Glyph is constructed at run time" < <(bazel build //native_hooks:dynamic_app_assets 2>&1)
           echo "OK: link hook failure reported"
       # A link hook runs against its package as Bazel declared it: a file of
       # the package that no target lists is not there to import, even when the
@@ -587,7 +587,7 @@ jobs:
             echo "ERROR: build should have failed: the hook imports an undeclared file"
             exit 1
           fi
-          bazel build --experimental_output_paths=off //native_hooks:undeclared_assets 2>&1 | grep -q "package:undeclared_hook/extra.dart"
+          grep -q "package:undeclared_hook/extra.dart" < <(bazel build --experimental_output_paths=off //native_hooks:undeclared_assets 2>&1)
           echo "OK: undeclared file not found by the hook"
       # A link hook breaking a rule of what it may emit fails the build, naming
       # what it did and what to change.
@@ -599,7 +599,7 @@ jobs:
               echo "ERROR: //native_hooks:$1 should have failed"
               exit 1
             fi
-            bazel build "//native_hooks:$1" 2>&1 | grep -qF "$2"
+            grep -qF "$2" < <(bazel build "//native_hooks:$1" 2>&1)
           }
           expect faults_foreign "emitted \`package:glyphs/foreign.txt\`, a data asset of another package"
           expect faults_twice "emitted \`package:faults/twice.txt\` more than once"
@@ -623,7 +623,7 @@ jobs:
             echo "ERROR: build should have failed: //web/per_compiler/web_only:web_only is incompatible with the host"
             exit 1
           fi
-          bazel build //web/per_compiler/web_only:vm_reaching_web_only 2>&1 | grep -q "//web/per_compiler/web_only:web_only .*didn't satisfy constraint @@platforms//:incompatible"
+          grep -q "//web/per_compiler/web_only:web_only .*didn't satisfy constraint @@platforms//:incompatible" < <(bazel build //web/per_compiler/web_only:vm_reaching_web_only 2>&1)
           echo "OK: incompatible web-only code reported"
       # A library importing a package only its dependency's dependency
       # provides fails every executable that reaches it, through the import
@@ -635,7 +635,7 @@ jobs:
             echo "ERROR: build should have failed the layering check"
             exit 1
           fi
-          bazel build //fixtures/analysis_failure/import_check/user:layering_bin 2>&1 | grep -q 'package "import_check_leaf" is not a direct dependency'
+          grep -q 'package "import_check_leaf" is not a direct dependency' < <(bazel build //fixtures/analysis_failure/import_check/user:layering_bin 2>&1)
           echo "OK: layering violation reported"
       # Packages that import each other build only as one `dart_package_cycle`
       # naming exactly their cycle. Two libraries depending on each other are
@@ -650,7 +650,7 @@ jobs:
               echo "ERROR: $1 should have been refused"
               exit 1
             fi
-            bazel build "$1" 2>&1 | grep -qF -- "$2"
+            grep -qF -- "$2" < <(bazel build "$1" 2>&1)
           }
           check //fixtures/analysis_failure/import_check/cycle/mutual_a "cycle in dependency graph"
           check //fixtures/analysis_failure/import_check/cycle/one_way_b "If package \"one_way_b\" imports this one in turn, the two are a dependency cycle: build them as one \`dart_package_cycle\`."
@@ -670,7 +670,7 @@ jobs:
               echo "ERROR: $1 should have failed the import check"
               exit 1
             fi
-            bazel build "$1" 2>&1 | grep -qF -- "$2"
+            grep -qF -- "$2" < <(bazel build "$1" 2>&1)
           }
           check //fixtures/analysis_failure/import_check/spellings:relative_lib_test "Use 'package:import_check_spellings/x.dart' instead"
           check //fixtures/analysis_failure/import_check/spellings:file_uri_bin "imports 'file:///tmp/undeclared.dart', a file: URI"
@@ -683,7 +683,7 @@ jobs:
             echo "ERROR: build should have failed: the doc import names no file of the package"
             exit 1
           fi
-          echo "$out" | grep -qF "Target of URI doesn't exist: 'package:path/misspelt.dart'" || { echo "$out"; exit 1; }
+          grep -qF "Target of URI doesn't exist: 'package:path/misspelt.dart'" <<<"$out" || { echo "$out"; exit 1; }
           echo "OK: the misspelt doc import reported"
       # A library, and a test whose support library carries the edge, each
       # listing a dependency none of its files imports; and a test listing a
@@ -696,7 +696,7 @@ jobs:
               echo "ERROR: $1 should have failed the unused-dependency check"
               exit 1
             fi
-            bazel build "$1" 2>&1 | grep -qF -- "$2"
+            grep -qF -- "$2" < <(bazel build "$1" 2>&1)
           }
           check //fixtures/analysis_failure/import_check/unused:unused_lib "//fixtures/analysis_failure/import_check/unused:unused_lib: no file imports or exports these deps:"
           check //fixtures/analysis_failure/import_check/unused:unused_lib "  //fixtures/analysis_failure/import_check/mid"
@@ -706,13 +706,13 @@ jobs:
           check //fixtures/analysis_failure/import_check/unused:unused_test "  //fixtures/analysis_failure/import_check/leaf"
           check //fixtures/analysis_failure/import_check/unused:through_exempt "//fixtures/analysis_failure/import_check/unused:through_exempt: no file imports or exports these deps:"
           check //fixtures/analysis_failure/import_check/unused:through_exempt "  //fixtures/analysis_failure/import_check/mid"
-          if bazel build //fixtures/analysis_failure/import_check/unused:through_exempt 2>&1 | grep -qF -- "  :leaf_plugin"; then
+          if grep -qF -- "  :leaf_plugin" < <(bazel build //fixtures/analysis_failure/import_check/unused:through_exempt 2>&1); then
             echo "ERROR: an exempt dependency was reported"
             exit 1
           fi
           check //fixtures/analysis_failure/import_check/unused:bootstrapped "//fixtures/analysis_failure/import_check/unused:bootstrapped: no file imports or exports these deps:"
           check //fixtures/analysis_failure/import_check/unused:bootstrapped "  //fixtures/analysis_failure/import_check/mid"
-          if bazel build //fixtures/analysis_failure/import_check/unused:bootstrapped 2>&1 | grep -qF -- "  //fixtures/analysis_failure/import_check/leaf"; then
+          if grep -qF -- "  //fixtures/analysis_failure/import_check/leaf" < <(bazel build //fixtures/analysis_failure/import_check/unused:bootstrapped 2>&1); then
             echo "ERROR: a dependency the rule's bootstrap imports was reported"
             exit 1
           fi
@@ -733,16 +733,16 @@ jobs:
             exit 1
           fi
           out=$(bazel test //fixtures/analysis_failure:bad_lib 2>&1 || true)
-          echo "$out" | grep -q "unused_local_variable"
+          grep -q "unused_local_variable" <<<"$out"
           # Named as the user's file, not as the staged copy under `src/`.
-          echo "$out" | grep -q -- "- fixtures/analysis_failure/lib/bad.dart:4:7 -"
+          grep -q -- "- fixtures/analysis_failure/lib/bad.dart:4:7 -" <<<"$out"
           echo "OK: expected analyzer failure detected, at the workspace path"
       - name: analysis_failure — expect a diagnostic's related location at its workspace path
         working-directory: e2e/examples
         run: |
           out=$(bazel test //fixtures/analysis_failure/context 2>&1 || true)
-          echo "$out" | grep -q "referenced_before_declaration"
-          echo "$out" | grep -q -- " - The declaration of 'x' is here at fixtures/analysis_failure/context/lib/context.dart:3:7"
+          grep -q "referenced_before_declaration" <<<"$out"
+          grep -q -- " - The declaration of 'x' is here at fixtures/analysis_failure/context/lib/context.dart:3:7" <<<"$out"
           echo "OK: related location named at the workspace path"
       - name: analysis_failure — expect a binary's entrypoint to be analyzed too
         working-directory: e2e/examples
@@ -751,7 +751,7 @@ jobs:
             echo "ERROR: build should have failed with analyzer diagnostics"
             exit 1
           fi
-          bazel test //fixtures/analysis_failure:bad_bin 2>&1 | grep -q "unused_import"
+          grep -q "unused_import" < <(bazel test //fixtures/analysis_failure:bad_bin 2>&1)
           echo "OK: expected analyzer failure detected"
       # Analysis against summaries refuses where the stock analyzer drops an
       # error it reports from source: here a subtype of a dependency's `base`
@@ -765,10 +765,10 @@ jobs:
             exit 1
           fi
           out=$(bazel test //fixtures/analysis_failure/summaries/user 2>&1 || true)
-          echo "$out" | grep -q "fixtures/analysis_failure/summaries/user/lib/user.dart:4:7: The type 'Sub' must be 'base', 'final' or 'sealed'"
-          echo "$out" | grep -q -- "--@rules_dart//dart:analysis_summaries=false"
+          grep -q "fixtures/analysis_failure/summaries/user/lib/user.dart:4:7: The type 'Sub' must be 'base', 'final' or 'sealed'" <<<"$out"
+          grep -q -- "--@rules_dart//dart:analysis_summaries=false" <<<"$out"
           out=$(bazel test --@rules_dart//dart:analysis_summaries=false //fixtures/analysis_failure/summaries/user 2>&1 || true)
-          echo "$out" | grep -q -- "- fixtures/analysis_failure/summaries/user/lib/user.dart:4:7 - The type 'Sub' must be 'base'"
+          grep -q -- "- fixtures/analysis_failure/summaries/user/lib/user.dart:4:7 - The type 'Sub' must be 'base'" <<<"$out"
           echo "OK: dropped error refused against summaries, reported from source"
       # A `flutter_library` lists its files in `DefaultInfo` and leaves
       # `DartAnalyzableInfo.entry_srcs` empty; they are its own files all the same.
@@ -779,7 +779,7 @@ jobs:
             echo "ERROR: build should have failed with unused_element"
             exit 1
           fi
-          bazel test //fixtures/analysis_failure/flutter_shaped 2>&1 | grep -q "unused_element"
+          grep -q "unused_element" < <(bazel test //fixtures/analysis_failure/flutter_shaped 2>&1)
           echo "OK: package-only target analyzed"
       - name: analysis_failure — expect a bundle-shaped target's package sources to be analyzed
         working-directory: e2e/examples
@@ -788,7 +788,7 @@ jobs:
             echo "ERROR: build should have failed with unused_element"
             exit 1
           fi
-          bazel test //fixtures/analysis_failure/bundle_shaped 2>&1 | grep -q "fixtures/analysis_failure/bundle_shaped/lib/bundle.dart.*unused_element"
+          grep -q "fixtures/analysis_failure/bundle_shaped/lib/bundle.dart.*unused_element" < <(bazel test //fixtures/analysis_failure/bundle_shaped 2>&1)
           echo "OK: package sources analyzed though DefaultInfo is a bundle"
       # Each file is judged by the nearest options file above it, as in the
       # IDE: `nested/lib/quiet.dart` breaks `nested/`'s `avoid_print`, and
@@ -801,8 +801,8 @@ jobs:
             exit 1
           fi
           out=$(bazel test //fixtures/analysis_failure/nested 2>&1 || true)
-          echo "$out" | grep -q "fixtures/analysis_failure/nested/lib/quiet.dart:5:3 .* avoid_print"
-          if echo "$out" | grep -q "loud.dart"; then
+          grep -q "fixtures/analysis_failure/nested/lib/quiet.dart:5:3 .* avoid_print" <<<"$out"
+          if grep -q "loud.dart" <<<"$out"; then
             echo "ERROR: loud.dart was judged by options other than its nearest"
             exit 1
           fi
@@ -819,7 +819,7 @@ jobs:
             echo "ERROR: build should have failed with an unresolved include"
             exit 1
           fi
-          bazel test //fixtures/analysis_failure/unresolved_ruleset:clean_lib 2>&1 | grep -q "include_file_not_found"
+          grep -q "include_file_not_found" < <(bazel test //fixtures/analysis_failure/unresolved_ruleset:clean_lib 2>&1)
           echo "OK: expected unresolved include detected"
       - name: analysis_failure — expect an included ruleset's lints to be applied
         working-directory: e2e/examples
@@ -828,7 +828,7 @@ jobs:
             echo "ERROR: build should have failed with a very_good_analysis lint"
             exit 1
           fi
-          bazel test //fixtures/analysis_failure/vga:double_quoted_lib 2>&1 | grep -q "prefer_single_quotes"
+          grep -q "prefer_single_quotes" < <(bazel test //fixtures/analysis_failure/vga:double_quoted_lib 2>&1)
           echo "OK: included ruleset's lints reached the code"
       # The layout-gated half: `public_member_api_docs` only fires when the
       # nearest-pubspec walk roots the file's package at its true package_root,
@@ -841,7 +841,7 @@ jobs:
             echo "ERROR: build should have failed with public_member_api_docs"
             exit 1
           fi
-          bazel test //fixtures/analysis_failure/vga:undocumented_lib 2>&1 | grep -q "public_member_api_docs"
+          grep -q "public_member_api_docs" < <(bazel test //fixtures/analysis_failure/vga:undocumented_lib 2>&1)
           echo "OK: package-root-gated lint reached the code"
       # A ruleset shared by another Bazel module is included from an options
       # file of this one; the module's own options file cannot govern here.
@@ -852,7 +852,7 @@ jobs:
             echo "ERROR: build should have failed with avoid_print"
             exit 1
           fi
-          bazel test //shared_lint_rules/bad 2>&1 | grep -q "avoid_print"
+          grep -q "avoid_print" < <(bazel test //shared_lint_rules/bad 2>&1)
           echo "OK: included ruleset from another module applied"
       - name: shared_lint_rules — expect another repository's options to be refused
         working-directory: e2e/examples
@@ -861,7 +861,7 @@ jobs:
             echo "ERROR: build should have refused an options file from another repository"
             exit 1
           fi
-          bazel build //shared_lint_rules:cross_repo_config 2>&1 | grep -q "is in another repository"
+          grep -q "is in another repository" < <(bazel build //shared_lint_rules:cross_repo_config 2>&1)
           echo "OK: cross-repository options refused"
       # The format check's red paths, under the aspect's `dart_format` output
       # group. The first is the obvious one; the other two exist because
@@ -878,7 +878,7 @@ jobs:
             echo "ERROR: build should have failed with a formatting violation"
             exit 1
           fi
-          bazel test //fixtures/analysis_failure/fmt 2>&1 | grep -q "Not formatted: fixtures/analysis_failure/fmt/lib/misformatted.dart"
+          grep -q "Not formatted: fixtures/analysis_failure/fmt/lib/misformatted.dart" < <(bazel test //fixtures/analysis_failure/fmt 2>&1)
           echo "OK: expected formatting failure detected, at the workspace path"
       - name: analysis_failure — expect an unresolvable format ruleset to fail
         working-directory: e2e/examples
@@ -887,7 +887,7 @@ jobs:
             echo "ERROR: build should have failed with an unresolved include"
             exit 1
           fi
-          bazel test //fixtures/analysis_failure/fmt_unresolved 2>&1 | grep -q "Failed to resolve package URI"
+          grep -q "Failed to resolve package URI" < <(bazel test //fixtures/analysis_failure/fmt_unresolved 2>&1)
           echo "OK: silently-degraded format options rejected"
       # A relative `include:` of a yaml no target declares. The file exists in
       # the workspace, so a check that read outside its staged project — as an
@@ -908,8 +908,8 @@ jobs:
               fi
               out=$(bazel test "${flags[@]}" //fixtures/analysis_failure/undeclared_include 2>&1 || true)
               case $group in
-                dart_analyze) echo "$out" | grep -q "The URI 'shared.yaml' included in 'fixtures/analysis_failure/undeclared_include/analysis_options.yaml' can't be found" ;;
-                dart_format) echo "$out" | grep -q "Couldn't read file \"fixtures/analysis_failure/undeclared_include/shared.yaml\"" ;;
+                dart_analyze) grep -q "The URI 'shared.yaml' included in 'fixtures/analysis_failure/undeclared_include/analysis_options.yaml' can't be found" <<<"$out" ;;
+                dart_format) grep -q "Couldn't read file \"fixtures/analysis_failure/undeclared_include/shared.yaml\"" <<<"$out" ;;
               esac
             done
           done
@@ -933,7 +933,7 @@ jobs:
             echo "ERROR: build should have failed with dead_code"
             exit 1
           fi
-          bazel test $flags //fixtures/analysis_failure/manual:manual_analysis_test 2>&1 | grep -q "fixtures/analysis_failure/manual/lib/manual_bad.dart:4:3 - Dead code"
+          grep -q "fixtures/analysis_failure/manual/lib/manual_bad.dart:4:3 - Dead code" < <(bazel test $flags //fixtures/analysis_failure/manual:manual_analysis_test 2>&1)
           echo "OK: dart_analysis_test checked the manual target"
       # A hung test is diagnosed from what it printed before Bazel killed it, so
       # that output has to be in test.log rather than held back by the launcher.
@@ -1151,20 +1151,20 @@ jobs:
             echo "ERROR: building with no_path should have failed"
             exit 1
           fi
-          echo "$out" | grep -qF 'Dart SDK "no_path" is a checkout, and DART_CHECKOUT is not set' || { echo "$out"; exit 1; }
+          grep -qF 'Dart SDK "no_path" is a checkout, and DART_CHECKOUT is not set' <<<"$out" || { echo "$out"; exit 1; }
           # A package that cannot be built fails what uses it.
           if out=$(bazel build --vendor_dir=$vendor --@rules_dart//dart:sdk=dart @refused_pubspecs//:not_checked_out 2>&1); then
             echo "ERROR: building not_checked_out should have failed"
             exit 1
           fi
-          echo "$out" | grep -qF 'Pub package "not_checked_out" 1.0.0 cannot be built' || { echo "$out"; exit 1; }
+          grep -qF 'Pub package "not_checked_out" 1.0.0 cannot be built' <<<"$out" || { echo "$out"; exit 1; }
           # So does one outside the workspace, by either kind of path.
           for missing in outside_absent absolute_absent; do
             if out=$(bazel build --vendor_dir=$vendor --@rules_dart//dart:sdk=dart @refused_pubspecs//:$missing 2>&1); then
               echo "ERROR: building $missing should have failed"
               exit 1
             fi
-            echo "$out" | grep -qF "Pub package \"$missing\" 1.0.0 cannot be built" || { echo "$out"; exit 1; }
+            grep -qF "Pub package \"$missing\" 1.0.0 cannot be built" <<<"$out" || { echo "$out"; exit 1; }
           done
           # A path package is the checkout's or this machine's: it is not
           # vendored, inside the workspace or outside it, and the build keeps
@@ -1180,12 +1180,12 @@ jobs:
           sources() {
             bazel query --vendor_dir=$vendor 'kind("source file", deps(@refused_pubspecs//:outside_greeting))' 2>/dev/null
           }
-          sources | grep -qF 'lib/outside_greeting.dart'
+          grep -qF 'lib/outside_greeting.dart' < <(sources)
           added=../../outside_packages/outside_greeting/lib/added.dart
           echo 'const added = 1;' > $added
           found=$(sources)
           rm $added
-          echo "$found" | grep -qF 'lib/added.dart' || { echo "ERROR: a file added outside the workspace did not reach the build"; exit 1; }
+          grep -qF 'lib/added.dart' <<<"$found" || { echo "ERROR: a file added outside the workspace did not reach the build"; exit 1; }
   # `dart.checkout` as the README sets it up: `--repo_env=DART_CHECKOUT` naming
   # a directory laid out as a dart-lang/sdk checkout with an SDK built in it. The
   # directory is the stand-in `e2e/custom_sdk` builds from repositories, since
@@ -1225,8 +1225,8 @@ jobs:
           base="$RUNNER_TEMP/pubspec_reader"
           bazel --output_base="$base" build @rules_dart//dart/kernel_list:all
           repos=$(ls "$base/external")
-          echo "$repos" | grep -qE '^rules_dart\+\+dart\+pubspec_reader-' || { echo "ERROR: nothing read a pubspec"; exit 1; }
-          if echo "$repos" | grep -E '^rules_dart\+\+dart\+dart_(linux|macos|windows)-'; then
+          grep -qE '^rules_dart\+\+dart\+pubspec_reader-' <<<"$repos" || { echo "ERROR: nothing read a pubspec"; exit 1; }
+          if grep -E '^rules_dart\+\+dart\+dart_(linux|macos|windows)-' <<<"$repos"; then
             echo "ERROR: the pubspec reader fetched the dart release"
             exit 1
           fi

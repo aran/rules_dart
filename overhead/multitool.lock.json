@@ -146,49 +146,49 @@
     "binaries": [
       {
         "kind": "archive",
-        "url": "https://github.com/j178/prek/releases/download/v0.5.12/prek-aarch64-apple-darwin.tar.gz",
+        "url": "https://github.com/j178/prek/releases/download/v0.6.1/prek-aarch64-apple-darwin.tar.gz",
         "file": "./prek-aarch64-apple-darwin/prek",
-        "sha256": "f155453347245a4e41c0142a689ab0ad8a2997d5747b4a5570254286d1a29807",
+        "sha256": "eb5fbb30a3e66f0c574dc2aa2459151809a47c5263f9979f20a9a991036441e8",
         "os": "macos",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/j178/prek/releases/download/v0.5.12/prek-x86_64-apple-darwin.tar.gz",
+        "url": "https://github.com/j178/prek/releases/download/v0.6.1/prek-x86_64-apple-darwin.tar.gz",
         "file": "./prek-x86_64-apple-darwin/prek",
-        "sha256": "e6fcb68b3f7853cef613d9acb8b497b02c82dcc53147ffc899d97b362a84901f",
+        "sha256": "c33d0ed219970ee3eb1bd0c3ff62743bf60bec29018addaaabb97a4bc02b1dfa",
         "os": "macos",
         "cpu": "x86_64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/j178/prek/releases/download/v0.5.12/prek-aarch64-unknown-linux-musl.tar.gz",
+        "url": "https://github.com/j178/prek/releases/download/v0.6.1/prek-aarch64-unknown-linux-musl.tar.gz",
         "file": "./prek-aarch64-unknown-linux-musl/prek",
-        "sha256": "254fd9421672e778b88f017d33dc419c8d3a1c878d31e16603031ea08b7b8a14",
+        "sha256": "fd0c04a65fbfa32ad9be76de1ec8c22959dd7f1e2aab36718bfdd21ce5c50cc8",
         "os": "linux",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/j178/prek/releases/download/v0.5.12/prek-x86_64-unknown-linux-musl.tar.gz",
+        "url": "https://github.com/j178/prek/releases/download/v0.6.1/prek-x86_64-unknown-linux-musl.tar.gz",
         "file": "./prek-x86_64-unknown-linux-musl/prek",
-        "sha256": "5296788a63b9aea32ffadf2339b555a2ec2df72d49fbb77966e282fe1aedb5f7",
+        "sha256": "438cfd5f6d9eb0e9159c62132e45bd988d352858ee60a0dc2d5edb47729d512e",
         "os": "linux",
         "cpu": "x86_64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/j178/prek/releases/download/v0.5.12/prek-aarch64-pc-windows-msvc.zip",
+        "url": "https://github.com/j178/prek/releases/download/v0.6.1/prek-aarch64-pc-windows-msvc.zip",
         "file": "prek.exe",
-        "sha256": "19e595635a15d45fe9735eb30829e457ced2f69ecb5a08cf9549df13ef9e35a4",
+        "sha256": "efd28e29877a9ed792b2da186eab2d8f41d8f39f2820ed644f9b91bf114e00c3",
         "os": "windows",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/j178/prek/releases/download/v0.5.12/prek-x86_64-pc-windows-msvc.zip",
+        "url": "https://github.com/j178/prek/releases/download/v0.6.1/prek-x86_64-pc-windows-msvc.zip",
         "file": "prek.exe",
-        "sha256": "c077339127e07fea07d645ee25b007e454527b45aa9af1671d7644ce20481c21",
+        "sha256": "7dffc5584ae903ea91263cc9c4f79cd74a0bc1b7e568fad863991773a2f35aaf",
         "os": "windows",
         "cpu": "x86_64"
       }
@@ -198,49 +198,49 @@
     "binaries": [
       {
         "kind": "archive",
-        "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.aarch64.tar.gz",
-        "file": "shellcheck-v0.11.0/shellcheck",
-        "sha256": "339b930feb1ea764467013cc1f72d09cd6b869ebf1013296ba9055ab2ffbd26f",
+        "url": "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.aarch64.tar.gz",
+        "file": "shellcheck-v0.12.0/shellcheck",
+        "sha256": "c014f7e5f766d68c9ce6f2cd322f8c2b7e531dc7ad7f008b30ec76b6d606a307",
         "os": "macos",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.x86_64.tar.gz",
-        "file": "shellcheck-v0.11.0/shellcheck",
-        "sha256": "c2c15e08df0e8fbc374c335b230a7ee958c313fa5714817a59aa59f1aa594f51",
+        "url": "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.x86_64.tar.gz",
+        "file": "shellcheck-v0.12.0/shellcheck",
+        "sha256": "5d7d970bb3b1f4bbc085bb832931732628969873df9e13678cd0204ab540fc65",
         "os": "macos",
         "cpu": "x86_64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.aarch64.tar.gz",
-        "file": "shellcheck-v0.11.0/shellcheck",
-        "sha256": "68a8133197a50beb8803f8d42f9908d1af1c5540d4bb05fdfca8c1fa47decefc",
+        "url": "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.aarch64.tar.gz",
+        "file": "shellcheck-v0.12.0/shellcheck",
+        "sha256": "67c620344c90f87fe229844d537bc45499c9e6bb93efeb136d0ccf05b6f51aed",
         "os": "linux",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.gz",
-        "file": "shellcheck-v0.11.0/shellcheck",
-        "sha256": "b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6",
+        "url": "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.gz",
+        "file": "shellcheck-v0.12.0/shellcheck",
+        "sha256": "11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e",
         "os": "linux",
         "cpu": "x86_64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.zip",
+        "url": "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.zip",
         "file": "shellcheck.exe",
-        "sha256": "8a4e35ab0b331c85d73567b12f2a444df187f483e5079ceffa6bda1faa2e740e",
+        "sha256": "42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507",
         "os": "windows",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.zip",
+        "url": "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.zip",
         "file": "shellcheck.exe",
-        "sha256": "8a4e35ab0b331c85d73567b12f2a444df187f483e5079ceffa6bda1faa2e740e",
+        "sha256": "42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507",
         "os": "windows",
         "cpu": "x86_64"
       }
@@ -250,49 +250,49 @@
     "binaries": [
       {
         "kind": "archive",
-        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.2/typos-v1.52.2-aarch64-apple-darwin.tar.gz",
+        "url": "https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-aarch64-apple-darwin.tar.gz",
         "file": "./typos",
-        "sha256": "b8e7b8b81f28cc808fd763b6d935536e15ba1ef72613bbb6d628b58a891da7ef",
+        "sha256": "a4877e9ec7062dcd4115a65184c31452dbdc59f06e42c81e13a2230710d92717",
         "os": "macos",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.2/typos-v1.52.2-x86_64-apple-darwin.tar.gz",
+        "url": "https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-x86_64-apple-darwin.tar.gz",
         "file": "./typos",
-        "sha256": "2c1e5cd3be644005d27543d7d83a32dbba36eb285bc12678818709938a63a988",
+        "sha256": "5324d78ad8e0ee0579e515fdfb473c5730b5c76ebbc3da99832f5c48bd08e3b2",
         "os": "macos",
         "cpu": "x86_64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.2/typos-v1.52.2-aarch64-unknown-linux-musl.tar.gz",
+        "url": "https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-aarch64-unknown-linux-musl.tar.gz",
         "file": "./typos",
-        "sha256": "f2f54b567f5f4688f000f1bf85c585ee22cce3b55befc9418bcdd4c5adc16595",
+        "sha256": "836dc050ba38f728ec8ed35ecb6d47d2959a8a6a9f22003c2dac0e08e605f7e6",
         "os": "linux",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.2/typos-v1.52.2-x86_64-unknown-linux-musl.tar.gz",
+        "url": "https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-x86_64-unknown-linux-musl.tar.gz",
         "file": "./typos",
-        "sha256": "3b13d1291281d39d01822e54035636487a7a0f228e70097899b1e33aeb0e7e93",
+        "sha256": "e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace651058e762681",
         "os": "linux",
         "cpu": "x86_64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.2/typos-v1.52.2-aarch64-pc-windows-msvc.zip",
+        "url": "https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-aarch64-pc-windows-msvc.zip",
         "file": "typos.exe",
-        "sha256": "02e5999a19d090eeb48b6b4b74cba939e38de1e56507c48d4ce9b61ab976bc9f",
+        "sha256": "0f9b02f7f239fd09bcf0dca56fea07a23aec82d1cbd0f2d2b2eb1320de38eb48",
         "os": "windows",
         "cpu": "arm64"
       },
       {
         "kind": "archive",
-        "url": "https://github.com/crate-ci/typos/releases/download/v1.52.2/typos-v1.52.2-x86_64-pc-windows-msvc.zip",
+        "url": "https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-x86_64-pc-windows-msvc.zip",
         "file": "typos.exe",
-        "sha256": "ab79036832cea0f2a21aa947731d39512250cc0f7a6a2f6add26262738a8cc11",
+        "sha256": "275d91f4f695cd26a1f296154e4073ff1efbbe7ebbdd6d041ed5cd5dd96ebf1b",
         "os": "windows",
         "cpu": "x86_64"
       }
