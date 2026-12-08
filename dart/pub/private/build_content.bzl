@@ -12,6 +12,7 @@ generators, so a field added to the shape reaches every fetcher.
 load("@package_metadata//purl:purl.bzl", "purl")
 load("//dart/private:package_info.bzl", "directory_identity", "local_git_identity", "purl_identity")
 load("//dart/pub/private:hosted_url.bzl", "normalize_hosted_url")
+load("//dart/pub/private:pub_files_names.bzl", "FILES_MARKER", "LIB_RESOURCES", "LIB_SRCS")
 load("//dart/pub/private:pub_git.bzl", "is_relative_git_url")
 
 visibility("//dart/...")
@@ -347,7 +348,7 @@ def _identity_attrs(identity):
     # Written even when empty: the main repository's name and a root's path are.
     return "".join(['    {} = "{}",\n'.format(attr, value) for attr, value in attrs])
 
-def make_package_metadata_content(name, language_version, version = "", code_assets = [], build_hook = "", link_hook = "", license_file = "", source = None, visibility = "//visibility:public"):
+def make_package_metadata_content(name, language_version, version = "", code_assets = [], build_hook = "", link_hook = "", license_file = "", source = None, visibility = "//visibility:public", files = ""):
     """The target declaring a generated package's facts, named `pubspec-metadata`.
 
     With a source that has a fetched identity, the package is one a fetcher
@@ -375,16 +376,24 @@ def make_package_metadata_content(name, language_version, version = "", code_ass
         source: Where it came from (`pub_hosted_source`, `pub_git_source`,
             `pub_path_source`), or None.
         visibility: The target's visibility.
+        files: The label prefix of a files root (`<repo>//<dir>:`) whose
+            repository holds the package's files, when this repository does
+            not: the package is then rooted there, and the hooks and license
+            file are labels in it. Leave it empty for files in this repository.
 
     Returns:
         BUILD content: the target, without its load.
     """
+    if files:
+        build_hook = files + build_hook if build_hook else ""
+        link_hook = files + link_hook if link_hook else ""
+        license_file = files + license_file if license_file else ""
     return """\
 {kind}(
     name = "{target}",
     package_name = "{name}",
     language_version = "{language_version}",
-{version}{assets}{hook}{license}{link_hook}{identity}    visibility = ["{visibility}"],
+{version}{assets}{hook}{license}{link_hook}{root}{identity}    visibility = ["{visibility}"],
 )
 """.format(
         kind = _declaration_rule(_identity_of(source)),
@@ -398,6 +407,7 @@ def make_package_metadata_content(name, language_version, version = "", code_ass
         hook = _string_block("build_hook", build_hook),
         license = _string_block("license_file", license_file),
         link_hook = _string_block("link_hook", link_hook),
+        root = _string_block("root", files + FILES_MARKER if files else ""),
     )
 
 _TEST_LIBRARY = "test_library"
@@ -459,8 +469,8 @@ def choose_pub_license_file(root_files):
             return name
     return ""
 
-def find_pub_license_file(rctx):
-    """Finds the license file of the pub package at a repository's root.
+def find_pub_license_file(rctx, root = None):
+    """Finds the license file of a pub package's root.
 
     Reads the directory listing rather than testing whether `NOTICES` exists:
     on a case-insensitive disk (macOS's, by default) a test for `LICENSE` is
@@ -468,13 +478,15 @@ def find_pub_license_file(rctx):
 
     Args:
         rctx: The repository context, with the package extracted at its root.
+        root: The package root's path, when its files are in another
+            repository; the repository's root by default.
 
     Returns:
         The file's name, for `license_file`; "" when it has none.
     """
     return choose_pub_license_file([
         p.basename
-        for p in rctx.path(".").readdir()
+        for p in (root or rctx.path(".")).readdir()
         if not p.is_dir
     ])
 
@@ -491,7 +503,7 @@ def _list_block(attr, items):
 def _string_block(attr, value):
     return '    {} = "{}",\n'.format(attr, value) if value else ""
 
-def make_pub_member_build_content(name, language_version, version, code_assets = [], unreplaced_hook = "", link_hook = "", license_file = "", source = None, rule = (_PUB_LIBRARY_BZL, "pub_package_member"), attrs = "", loads = "", targets = ""):
+def make_pub_member_build_content(name, language_version, version, code_assets = [], unreplaced_hook = "", link_hook = "", license_file = "", source = None, rule = (_PUB_LIBRARY_BZL, "pub_package_member"), attrs = "", loads = "", targets = "", files = ""):
     """The BUILD file of a pub package's source repository.
 
     It states what the package's own files say — its files, language
@@ -532,11 +544,27 @@ def make_pub_member_build_content(name, language_version, version, code_assets =
             indented four spaces and ending in a comma.
         loads: Further `load` statements the BUILD file needs.
         targets: Further targets, as BUILD source, after the member.
+        files: The label prefix of a files root (`<repo>//<dir>:`), when the
+            package's files are in that repository and not this one: the
+            member names them there, and the package is rooted there, so this
+            repository holds no link to them. `unreplaced_hook`, `link_hook` and
+            `license_file` are then paths in that root. Empty for files in
+            this repository, which the globs read.
 
     Returns:
         BUILD.bazel content.
     """
     identity = pub_package_identity(source)
+    if files:
+        srcs = '["{}"]'.format(files + LIB_SRCS)
+        resources = '["{}"]'.format(files + LIB_RESOURCES)
+    else:
+        srcs = 'glob(["lib/**/*.dart"], allow_empty = True)'
+        resources = """glob(
+        ["lib/**"],
+        exclude = ["lib/**/*.dart"],
+        allow_empty = True,
+    )"""
     return _rule_load(rule) + identity.loads + loads + "\n" + make_package_metadata_content(
         name,
         language_version,
@@ -546,21 +574,20 @@ def make_pub_member_build_content(name, language_version, version, code_assets =
         link_hook = link_hook,
         license_file = license_file,
         source = source,
+        files = files,
     ) + identity.target + """
 {rule}(
     name = "{name}",
-    srcs = glob(["lib/**/*.dart"], allow_empty = True),
-    resources = glob(
-        ["lib/**"],
-        exclude = ["lib/**/*.dart"],
-        allow_empty = True,
-    ),
+    srcs = {srcs},
+    resources = {resources},
     package = ":{metadata}",
 {attrs}    visibility = ["//visibility:public"],
 )
 """.format(
         rule = rule[1],
         name = name,
+        srcs = srcs,
+        resources = resources,
         metadata = _METADATA_TARGET,
         attrs = attrs,
     ) + targets

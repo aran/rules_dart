@@ -5,9 +5,10 @@ repository (spoke), holding its files and the facts it states about itself as
 a `pub_package_member`: `pub_lock_package` for a hosted or git package,
 `pub_lock_path_package` for a path one, wherever its directory is. A hosted
 or git package's files are fetched into a repository of their own
-(`pub_archive_files`, `pub_git_files`) and linked in with `link_pub_files`, so
-Bazel's repository cache keeps one copy of each package version however often
-the generated build changes. The files repository records what it fetched,
+(`pub_archive_files`, `pub_git_files`), which the source repository names by
+label and links none of, so Bazel's repository cache keeps one copy of each
+package version however often the generated build changes, and takes the
+source repository from the cache too. The files repository records what it fetched,
 from which the source repository states the package's name, version and source
 (`pub_files_fetched`).
 Which packages it is built with — its dependency cycle, if pub resolved one —
@@ -35,10 +36,10 @@ locks, and `published_by_rules_dart` names the packages rules_dart publishes.
 `cycle` declarations.
 
 Fetching. `pub_archive_files` and `pub_git_files` fetch a hosted or git
-package into a repository of its own, which `link_pub_files` (naming it by
-`pub_files_label`) links into a repository that builds it, and
-`pub_files_fetched` reads what it fetched. `link_pub_path` serves a path
-package's directory, `pub_lock_path_directory` finds it from the lock and the
+package into a repository of its own, which a repository that builds it
+(named by `pub_files_label`) refers to by label, or links in with
+`link_pub_files`, and `pub_files_fetched` reads what it fetched.
+`link_pub_path` serves a path package's directory, `pub_lock_path_directory` finds it from the lock and the
 entry's `path`, wherever it is, and `pub_lock_path_source` gives its source.
 A lock may name a directory outside its repository, by an absolute path or
 one leaving it; a repository serving a `path` package, wherever it is, is
@@ -64,15 +65,15 @@ whole repository, as Bazel's supply-chain metadata expects of a repository
 fetched from a registry.
 """
 
-load("//dart/pub:pub_graph.bzl", "PUBSPEC_DEPENDENCIES", "write_pubspec_dependencies")
+load("//dart/pub:pub_graph.bzl", "write_pubspec_dependencies")
 load("//dart/pub:pubspec.bzl", "read_pubspec")
 load("//dart/pub/private:build_content.bzl", _classify_pub_hooks = "classify_pub_hooks", _find_pub_license_file = "find_pub_license_file", _make_package_metadata_content = "make_package_metadata_content", _make_pub_library_build_content = "make_pub_library_build_content", _make_pub_member_build_content = "make_pub_member_build_content", _pub_git_purl = "pub_git_purl", _pub_git_source = "pub_git_source", _pub_hosted_purl = "pub_hosted_purl", _pub_hosted_source = "pub_hosted_source", _pub_package_identity = "pub_package_identity", _pub_path_is_outside = "pub_path_is_outside", _pub_path_source = "pub_path_source")
-load("//dart/pub/private:pub_files.bzl", "FILES_LOAD", _pub_archive_files = "pub_archive_files", _pub_files_label = "pub_files_label", _pub_git_files = "pub_git_files")
+load("//dart/pub/private:pub_files.bzl", "FILES_LOAD", "FILES_MARKER", _pub_archive_files = "pub_archive_files", _pub_files_label = "pub_files_label", _pub_git_files = "pub_git_files")
 load("//dart/pub/private:pub_files_names.bzl", "read_files_load")
 load("//dart/pub/private:pub_lock_checks.bzl", _pub_lock_disagreement_errors = "pub_lock_disagreement_errors", _pub_lock_entry = "pub_lock_entry", _pub_lock_mapping_error = "pub_lock_mapping_error", _published_by_rules_dart = "published_by_rules_dart")
 load("//dart/pub/private:pub_lock_plan.bzl", _plan_pub_locks = "plan_pub_locks")
 load("//dart/pub/private:pub_path.bzl", _link_pub_path = "link_pub_path", _pub_lock_path_directory = "pub_lock_path_directory", _pub_lock_path_source = "pub_lock_path_source")
-load("//dart/pub/private:pub_refusal.bzl", "PUBSPEC_REFUSAL", "failing_target", "write_pubspec_refusal", _read_pubspec_refusal = "read_pubspec_refusal")
+load("//dart/pub/private:pub_refusal.bzl", "failing_target", "write_pubspec_refusal", _read_pubspec_refusal = "read_pubspec_refusal")
 load("//dart/pub/private:pub_settings.bzl", _root_only_settings = "root_only_settings")
 
 # Re-exported for other pub extensions (rules_flutter's): loading the private
@@ -191,17 +192,30 @@ def pub_files_fetched(rctx, files):
 # What a Dart package's build reads from its directory.
 _PATH_PACKAGE_ENTRIES = ["pubspec.yaml", "lib", "hook", "LICENSE", "NOTICES"]
 
-# A member is never reproducible: its links name this output base (hosted and
-# git), or its files are the user's, outside Bazel's control (path).
-def _write_member(ctx, package_name, version, source, build_prelude = "", refusal = None):
+# A path package's files are the user's, outside Bazel's control, and a refused
+# pubspec may be this host's refusal (no Dart SDK): neither is reproducible. A
+# hosted or git package's member (`files` set) reads only its files repository,
+# which is pinned, and its attributes, so it is.
+def _write_member(ctx, package_name, version, source, refusal = None, files = None):
+    # The package's files are this repository's own, or another repository's,
+    # which a member of one names by label and never links in.
+    root = ctx.path(files).dirname if files else ctx.path(".")
+    prefix = str(files.same_package_label(FILES_MARKER)).removesuffix(FILES_MARKER) if files else ""
+
+    def child(name):
+        path = root.get_child(name)
+        if files:
+            ctx.watch(path)
+        return path
+
     # Read the package's SDK constraint, to mirror pub's per-package
     # languageVersion behaviour, and its dependencies, which it records for
     # its library repository and the library repositories of packages that
     # reach it: parsed once here, not by each.
     language_version = ""
     pubspec_deps = []
-    if not refusal and ctx.path("pubspec.yaml").exists:
-        read = read_pubspec(ctx, package_name, version)
+    if not refusal and child("pubspec.yaml").exists:
+        read = read_pubspec(ctx, package_name, version, directory = root if files else None)
         refusal = read.error
         if not refusal:
             language_version = read.pubspec.language_version
@@ -210,7 +224,7 @@ def _write_member(ctx, package_name, version, source, build_prelude = "", refusa
     write_pubspec_refusal(ctx, refusal)
     if refusal:
         # The whole lock is materialised, packages no build uses included.
-        ctx.file("BUILD.bazel", build_prelude + failing_target(package_name, refusal))
+        ctx.file("BUILD.bazel", failing_target(package_name, refusal))
         return ctx.repo_metadata(reproducible = False)
 
     # A package that builds native code declares a build hook. rules_dart
@@ -220,20 +234,21 @@ def _write_member(ctx, package_name, version, source, build_prelude = "", refusa
     # whole lock is materialised, including packages nothing depends on. A link
     # hook is recorded too, for a linked program to run.
     hooks = _classify_pub_hooks(
-        has_build_hook = ctx.path("hook/build.dart").exists,
-        has_link_hook = ctx.path("hook/link.dart").exists,
+        has_build_hook = child("hook/build.dart").exists,
+        has_link_hook = child("hook/link.dart").exists,
         build_hook_handled = bool(ctx.attr.code_assets) or ctx.attr.ignore_hook,
     )
 
-    ctx.file("BUILD.bazel", build_prelude + _make_pub_member_build_content(
+    ctx.file("BUILD.bazel", _make_pub_member_build_content(
         name = package_name,
         language_version = language_version,
         code_assets = ctx.attr.code_assets,
         unreplaced_hook = hooks.unreplaced_hook,
         version = version,
         link_hook = hooks.link_hook,
-        license_file = _find_pub_license_file(ctx),
+        license_file = _find_pub_license_file(ctx, root),
         source = source,
+        files = prefix,
     ))
 
     # What the package is and where it came from, for every target in the
@@ -242,11 +257,9 @@ def _write_member(ctx, package_name, version, source, build_prelude = "", refusa
     repo_file = _pub_package_identity(source).repo_file
     if repo_file:
         ctx.file("REPO.bazel", repo_file)
-    return ctx.repo_metadata(reproducible = False)
+    return ctx.repo_metadata(reproducible = bool(files))
 
 def _pub_lock_package_impl(ctx):
-    # Its files are another repository's, linked in: see `link_pub_files`.
-    build_prelude = link_pub_files(ctx, ctx.attr.files, written = [PUBSPEC_DEPENDENCIES, PUBSPEC_REFUSAL])
     fetched = pub_files_fetched(ctx, ctx.attr.files)
     if fetched == None:
         fail("@{}: its files repository {} records nothing it fetched: name one `pub_archive_files` or `pub_git_files` makes.".format(ctx.original_name, ctx.attr.files))
@@ -255,7 +268,7 @@ def _pub_lock_package_impl(ctx):
         fetched.package_name,
         fetched.version,
         fetched.source,
-        build_prelude = build_prelude,
+        files = ctx.attr.files,
     )
 
 def _pub_lock_path_package_impl(ctx):
@@ -286,6 +299,17 @@ _MEMBER_ATTRS = {
         default = [],
     ),
 }
+
+def pub_lock_package_impl(ctx):
+    """Implementation of `pub_lock_package`, exposed so a test can run it.
+
+    Args:
+        ctx: The repository context.
+
+    Returns:
+        The repository's `repo_metadata`.
+    """
+    return _pub_lock_package_impl(ctx)
 
 pub_lock_package = repository_rule(
     implementation = _pub_lock_package_impl,

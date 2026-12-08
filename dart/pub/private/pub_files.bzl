@@ -7,7 +7,7 @@ version. Were the package's files stored in it, Bazel's repository contents
 cache would keep another copy of every package for each. So the files are
 fetched into a repository of their own, defined here with only the fetching
 code loaded, whose cache key changes only with what is fetched. The source
-repository links them in with `link_pub_files`, and states the package's
+repository names them by label, and states the package's
 identity from what the files repository records it fetched
 (`pub_files_fetched`), so that no other attribute can describe other bytes.
 
@@ -53,7 +53,7 @@ pub_archive_files = repository_rule(
         "sha256": attr.string(doc = "SHA256 hash of the package archive, as pubspec.lock records it.", mandatory = True),
         "base_url": attr.string(doc = "Base URL for the pub repository.", default = "https://pub.dev"),
     },
-    doc = "Fetches a hosted pub package's files, for a source repository to link in with `link_pub_files`.",
+    doc = "Fetches a hosted pub package's files, for a source repository to name by label.",
 )
 
 def _pub_git_files_impl(rctx):
@@ -90,7 +90,7 @@ pub_git_files = repository_rule(
             allow_single_file = True,
         ),
     },
-    doc = "Fetches a git pub package's files at its locked commit, for a source repository to link in with `link_pub_files`.",
+    doc = "Fetches a git pub package's files at its locked commit, for a source repository to name by label.",
 )
 
 def pub_files_label(repo, directory = ""):

@@ -1,23 +1,24 @@
 // Run from the workspace root: `dart pub/vendor/check_vendor.dart`.
 //
 // Property: `bazel vendor` makes a pub package vendored as it would be
-// fetched. A hosted or git package's source repository links its files in
-// from another repository, so its links must survive vendoring: none may
-// name the output base that vendored it, and a build from the vendored
-// directory, in a new output base, with that output base deleted, must build
-// the packages from the vendored files. The build is the new output base's
-// first, so no repository a vendored source repository links into is made
-// before Bazel reads through the links unless the source repository asks for
-// it.
+// fetched. A hosted or git package's source repository names its files in
+// another repository by label and links none of them, so vendoring both
+// repositories is enough: a build from the vendored directory, in a new output
+// base, with that output base deleted, must build the packages from the
+// vendored files.
 import 'dart:io';
 
 const _targets = ['//pub/lock:app', '//pub/git:git_packages_test'];
 
-// The source repositories of the packages those targets build: one hosted
-// package and one git package.
+// The source repositories of the packages those targets build, one hosted and
+// one git, and the repositories holding their files.
 const _sourceRepos = [
   'rules_dart++pub+dart_pub__collection',
   'rules_dart++pub+dart_pub__git_root',
+];
+const _filesRepos = [
+  'rules_dart++pub+dart_pub_files__collection',
+  'rules_dart++pub+dart_pub_files__git_root',
 ];
 
 void main() {
@@ -58,27 +59,20 @@ void main() {
       Process.runSync('bazel', ['--output_base=$vendoring', 'shutdown']);
     }
 
-    // No link in a vendored source repository names an absolute path, which
-    // would be the vendoring output base: each goes through the vendored
-    // directory, which Bazel points at whichever output base builds.
-    for (final repo in _sourceRepos) {
-      final dir = Directory('$vendor/$repo');
-      if (!dir.existsSync()) {
+    // A vendored source repository holds no link, which would name the
+    // vendoring output base, and its files are vendored beside it.
+    for (final repo in [..._sourceRepos, ..._filesRepos]) {
+      if (!Directory('$vendor/$repo').existsSync()) {
         stderr.writeln('FAILED: $repo was not vendored');
         exitCode = 1;
-        continue;
       }
-      final links = dir.listSync(followLinks: false).whereType<Link>();
-      if (links.isEmpty) {
-        stderr.writeln('FAILED: $repo links nothing in');
+    }
+    for (final repo in _sourceRepos) {
+      final dir = Directory('$vendor/$repo');
+      if (!dir.existsSync()) continue;
+      for (final link in dir.listSync(followLinks: false).whereType<Link>()) {
+        stderr.writeln('FAILED: ${link.path} names ${link.targetSync()}');
         exitCode = 1;
-      }
-      for (final link in links) {
-        final target = link.targetSync();
-        if (Link(target).isAbsolute) {
-          stderr.writeln('FAILED: ${link.path} names $target');
-          exitCode = 1;
-        }
       }
     }
 

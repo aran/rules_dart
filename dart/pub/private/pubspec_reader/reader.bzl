@@ -314,7 +314,7 @@ def pubspec_reader_repositories(release_dart, project_dart, project_sdk):
             src = str(_SOURCE),
         )
 
-def run_pubspec_reader(rctx, pubspec, expected_name = None, locked_versions = None):
+def run_pubspec_reader(rctx, pubspec, expected_name = None, locked_versions = None, directory = None):
     """Reads a pubspec with the host's reader, without failing on what it refuses.
 
     Args:
@@ -325,6 +325,8 @@ def run_pubspec_reader(rctx, pubspec, expected_name = None, locked_versions = No
             field must match; None not to check.
         locked_versions: The version to compare each dependency's constraint
             with, by package; None or a package left out to compare none.
+        directory: The `path` `pubspec` is relative to, when it is in another
+            repository; None for the repository's own root.
 
     Returns:
         `struct(error, refused, pubspec)`. `error` is what stops the pubspec
@@ -344,7 +346,10 @@ def run_pubspec_reader(rctx, pubspec, expected_name = None, locked_versions = No
         args.append(expected_name)
     if locked_versions:
         args.append("--locked=" + json.encode(locked_versions))
-    result = rctx.execute(args)
+    if directory:
+        result = rctx.execute(args, working_directory = str(directory))
+    else:
+        result = rctx.execute(args)
     out = result.stdout.strip()
     if result.return_code != 0 or not out.startswith("{"):
         fail("rules_dart's pubspec reader crashed on {} in @{}:\n{}{}".format(pubspec, rctx.original_name, result.stdout, result.stderr))
