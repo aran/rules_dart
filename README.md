@@ -74,7 +74,7 @@ bazel_dep(name = "rules_dart", version = "<the latest release>")  # https://gith
 bazel_dep(name = "rules_dart_gazelle_plugin", version = "<the same version>")  # optional, see Gazelle
 
 dart = use_extension("@rules_dart//dart:extensions.bzl", "dart")
-dart.toolchain(dart_version = "3.14.1")
+dart.toolchain(dart_version = "3.14.3")
 ```
 
 rules_dart registers its toolchains itself, so there is nothing to register and

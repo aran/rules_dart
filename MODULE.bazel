@@ -173,7 +173,7 @@ dart = use_extension("//dart:extensions.bzl", "dart")
 # The SDK rules_dart builds and tests with. Dev-only: as a dependency rules_dart
 # serves every SDK in `versions.bzl` and requests none.
 dart_dev = use_extension("//dart:extensions.bzl", "dart", dev_dependency = True)
-dart_dev.toolchain(dart_version = "3.14.1")
+dart_dev.toolchain(dart_version = "3.14.3")
 
 # The target binaries of each host's first cross target, for
 # `//dart/tests/sdk_files`' cross compile. Only the host's is fetched.

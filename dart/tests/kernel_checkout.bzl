@@ -16,7 +16,7 @@ load("//dart:digest.bzl", "pinned_sha256")
 load("//dart:repositories.bzl", "dart_analyzer_source", "dart_kernel_source", "fetch_dart_analyzer_source", "fetch_dart_kernel_source")
 load("//dart/private:versions.bzl", "SOURCE_VERSIONS")
 
-_VERSION = "3.14.1"
+_VERSION = "3.14.3"
 
 # A release rules_dart does not serve, whose source a caller pins itself.
 _UNSERVED_VERSION = "3.14.0"
