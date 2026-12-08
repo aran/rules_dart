@@ -234,6 +234,12 @@ pub_files_linked(
 
 # A hosted package's files and the member built over them, for the test that
 # the member links nothing.
+# A hosted package whose archive names a file in precomposed Unicode, for the
+# test that extraction keeps the name's bytes.
+pub_archive_names = use_repo_rule("//dart/tests:pub_archive_names.bzl", "pub_archive_names")
+
+pub_archive_names(name = "pub_archive_names")
+
 pub_files_fetched_fixture = use_repo_rule("//dart/tests:pub_files_directory.bzl", "pub_files_fetched_fixture")
 
 pub_files_fetched_fixture(name = "pub_fixture_files")

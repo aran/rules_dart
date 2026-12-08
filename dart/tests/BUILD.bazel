@@ -19,6 +19,7 @@ load(":package_record_test.bzl", "package_record_test_suite")
 load(":project_staging_test.bzl", "project_staging_test_suite")
 load(":propagation_test.bzl", "propagation_test_suite")
 load(":provider_shape_test.bzl", "provider_shape_probe")
+load(":pub_archive_names_test.bzl", "pub_archive_names_test_suite")
 load(":pub_archive_test.bzl", "pub_archive_test_suite")
 load(":pub_files_directory_test.bzl", "pub_files_directory_test_suite")
 load(":pub_git_test.bzl", "pub_git_test_suite")
@@ -55,6 +56,8 @@ repositories_reproducible_test_suite(name = "repositories_reproducible_test")
 purl_test_suite(name = "purl_test")
 
 pub_files_directory_test_suite(name = "pub_files_directory_test")
+
+pub_archive_names_test_suite(name = "pub_archive_names_test")
 
 pub_member_repository_test_suite(name = "pub_member_repository_test")
 

@@ -135,6 +135,23 @@ def check_pub_archive_sha256(package_name, version, sha256, declared_in, rewrite
     if error:
         fail(error)
 
+# What bsdtar says, in the C locale, of a name it extracts with the archive's
+# bytes because the locale cannot hold them, and its closing line.
+_NAME_FIELDS = ["Pathname", "Linkname", "Uname", "Gname"]
+_NAME_WARNING = " can't be converted from UTF-8 to current locale."
+_DELAYED_EXIT = "Error exit delayed from previous errors."
+
+def _only_name_warnings(stderr):
+    """Whether bsdtar's errors are only names it kept as the archive has them."""
+    lines = stderr.strip().splitlines()
+    for line in lines:
+        message = line.partition(": ")[2]
+        if message == _DELAYED_EXIT:
+            continue
+        if not message.endswith(_NAME_WARNING) or message.removesuffix(_NAME_WARNING) not in _NAME_FIELDS:
+            return False
+    return bool(lines)
+
 def fetch_pub_archive(rctx, package_name, version, sha256, base_url = "https://pub.dev"):
     """Downloads a hosted pub package and extracts it at the repository root.
 
@@ -145,8 +162,9 @@ def fetch_pub_archive(rctx, package_name, version, sha256, base_url = "https://p
     because pub.dev serves some archives (`nested` 1.0.0, among others) with
     padding after the gzip stream, which Bazel's extractor rejects and pub
     accepts. An archive with an entry named by an absolute path or through
-    `..` is refused, as pub refuses it. After extraction, symlinks that leave
-    the package are deleted, as pub does.
+    `..` is refused, as pub refuses it. Entry names keep the archive's bytes on
+    every host, macOS included. After extraction, symlinks that leave the
+    package are deleted, as pub does.
 
     The result depends only on the arguments, so a rule calling this can return
     `rctx.repo_metadata(reproducible = <what this returns>)` when nothing else it
@@ -178,11 +196,12 @@ def fetch_pub_archive(rctx, package_name, version, sha256, base_url = "https://p
         version = version,
     )
     rctx.download(url = url, output = _ARCHIVE, sha256 = pinned_sha256(url, sha256))
-    env = {"LC_ALL": _UTF8_LOCALE_MACOS if rctx.os.name.lower().startswith("mac") else _UTF8_LOCALE}
+    macos = rctx.os.name.lower().startswith("mac")
+    env = {"LC_ALL": _UTF8_LOCALE_MACOS if macos else _UTF8_LOCALE}
 
-    def run(args, what):
+    def run(args, what, env = env, name_warnings_only = False):
         result = rctx.execute([tar] + args, environment = env)
-        if result.return_code != 0:
+        if result.return_code != 0 and not (name_warnings_only and _only_name_warnings(result.stderr)):
             fail("{what} pub package \"{name}\" {version} from {url} with bsdtar failed:\n{out}{err}".format(
                 what = what,
                 name = package_name,
@@ -205,7 +224,16 @@ def fetch_pub_archive(rctx, package_name, version, sha256, base_url = "https://p
                 url = url,
                 entry = entry,
             ))
-    run(["-xzf", _ARCHIVE], "Extracting")
+
+    # On macOS, libarchive writes a name it converts to a UTF-8 locale in
+    # decomposed form (NFD), so `ü` in the archive would be `u` and a combining
+    # mark on disk, and a pubspec naming the file would not find it. In the C
+    # locale it converts nothing: each name keeps the archive's bytes, as pub
+    # and Linux keep them, and bsdtar warns of each one it left alone.
+    if macos:
+        run(["-xzf", _ARCHIVE], "Extracting", env = {"LC_ALL": "C"}, name_warnings_only = True)
+    else:
+        run(["-xzf", _ARCHIVE], "Extracting")
     rctx.delete(_ARCHIVE)
     drop_unbuildable_entries(rctx, rctx.path("."))
     return True
