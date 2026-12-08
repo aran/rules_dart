@@ -962,7 +962,7 @@ jobs:
           bazelisk-cache: true
           disk-cache: ${{ github.job }}-${{ strategy.job-index }}
           repository-cache: true
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
       - name: pub_archive_links — expect no fetched archive to reach outside its package
         working-directory: e2e/failures/pub_archive_links
         run: dart check.dart
