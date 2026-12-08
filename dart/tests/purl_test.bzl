@@ -236,6 +236,8 @@ def _recording_context(**attrs):
         download = lambda **_: None,
         download_and_extract = lambda **_: None,
         file = lambda path, content = "", **_kwargs: files.update({path: content}),
+        # An empty files root: nothing fetched, so no BUILD file to delete.
+        path = lambda _path: struct(readdir = lambda: [], realpath = "/files"),
         repo_metadata = lambda reproducible: struct(reproducible = reproducible),
     )
 

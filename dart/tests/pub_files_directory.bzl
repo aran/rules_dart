@@ -20,6 +20,20 @@ def _pub_files_directories_impl(rctx):
 
         # A package may ship one; the root's marker writes over it.
         rctx.file("packages/{}/BUILD.bazel".format(name), "fail('shipped')\n")
+
+    # One shipped below the root is deleted, so its directory stays in the
+    # root's package, and a file outside `lib/` is exported.
+    rctx.file("packages/b/lib/src/BUILD", "fail('shipped')\n")
+    rctx.file("packages/b/lib/src/c.dart", "const c = 'c';\n")
+    rctx.file("packages/b/android/build.gradle", "\n")
+
+    # Links that go, never followed: out of the root, to a BUILD file that
+    # must stay, and back to an ancestor, which every glob over it fails on.
+    rctx.file("outside/lib/BUILD.bazel", "")
+    rctx.symlink("outside", "packages/b/escape")
+    rctx.symlink("packages/b", "packages/b/loop")
+
+    for name in ["a", "b"]:
         write_pub_files_root(rctx, {
             "source": "hosted",
             "package_name": name,
@@ -28,6 +42,10 @@ def _pub_files_directories_impl(rctx):
             "base_url": "https://pub.dev",
         }, directory = "packages/" + name)
     rctx.file("BUILD.bazel", "")
+    rctx.file("survivors.bzl", "OUTSIDE_BUILD_FILE = {}\nLINKS_KEPT = {}\n".format(
+        rctx.path("outside/lib/BUILD.bazel").exists,
+        json.encode([n for n in ["escape", "loop"] if n in [c.basename for c in rctx.path("packages/b").readdir()]]),
+    ))
 
 pub_files_directories = repository_rule(
     implementation = _pub_files_directories_impl,

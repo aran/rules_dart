@@ -32,7 +32,7 @@ host.
 """
 
 load("//dart:digest.bzl", "digest_problem")
-load("//dart/pub/private:pub_archive.bzl", "drop_escaping_links")
+load("//dart/pub/private:pub_files_names.bzl", "drop_unbuildable_entries")
 
 visibility("//dart/...")
 
@@ -334,4 +334,4 @@ def fetch_pub_git(rctx, package_name, version, url, resolved_ref, path = ".", lo
 
     # The package is served without the rest of the repository, so a link
     # out of it has nothing to point at.
-    drop_escaping_links(rctx)
+    drop_unbuildable_entries(rctx, rctx.path("."))

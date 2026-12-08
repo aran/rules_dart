@@ -12,14 +12,16 @@ Load nothing heavier than this file into such a rule: each `.bzl` it loads is
 part of the cache key of every package's files.
 """
 
-load("//dart/pub/private:pub_files_names.bzl", "FILES_BUILD", "FILES_LOAD", "FILES_MARKER", "files_load_content", "files_root_prefix")
+load("//dart/pub/private:pub_files_names.bzl", "FILES_BUILD", "FILES_LOAD", "FILES_MARKER", "drop_unbuildable_entries", "files_load_content", "files_root_prefix")
 
 def write_pub_files_root(rctx, fetched = None, directory = ""):
     """Writes what a files root has beside the package's files.
 
     Call it after the files are fetched: it writes over any `BUILD.bazel` the
-    package ships, so the root is a package of the targets a source repository
-    names the files by (`lib_srcs` and `lib_resources`), and writes the file
+    package ships, and deletes any below the root and any symlink leaving it
+    (`drop_unbuildable_entries`), whatever fetched the files, so the root is
+    one package of all the package's files, which it exports, and of the targets a source
+    repository names them by (`lib_srcs` and `lib_resources`), and writes the file
     that records what was fetched, whose load `link_pub_files` also returns.
 
     Args:
@@ -33,5 +35,6 @@ def write_pub_files_root(rctx, fetched = None, directory = ""):
             names it by `pub_files_label(repo, directory)`.
     """
     prefix = files_root_prefix(directory)
+    drop_unbuildable_entries(rctx, rctx.path(prefix or "."), build_files = True)
     rctx.file(prefix + FILES_MARKER, FILES_BUILD)
     rctx.file(prefix + FILES_LOAD, files_load_content(fetched))

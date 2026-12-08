@@ -7,6 +7,7 @@ is fetched and laid out the same way whichever rule asks for it.
 """
 
 load("//dart:digest.bzl", "digest_problem", "pinned_sha256")
+load("//dart/pub/private:pub_files_names.bzl", "drop_unbuildable_entries")
 
 visibility("//dart/...")
 
@@ -134,44 +135,6 @@ def check_pub_archive_sha256(package_name, version, sha256, declared_in, rewrite
     if error:
         fail(error)
 
-def drop_escaping_links(rctx):
-    """Deletes every symlink in the repository that leaves it or dangles.
-
-    pub's own extraction skips a link whose target leaves the package. This
-    reads only the extracted tree, so it does not depend on which `tar`
-    extracted it. A link is judged by where it finally resolves, so a chain
-    through an in-package link is caught too. A dangling link cannot be
-    resolved and points at nothing in the package, so it goes as well.
-
-    Args:
-        rctx: The `repository_ctx` whose files to check.
-    """
-    root = rctx.path(".")
-    real_root = str(root.realpath)
-
-    # Directories to visit, as paths relative to the root. Starlark has no
-    # recursion or `while`, so the walk is a stack drained by the longest loop
-    # Starlark allows: one turn per directory.
-    pending = [""]
-    for _ in range(2147483647):
-        if not pending:
-            break
-        rel = pending.pop()
-        directory = root.get_child(rel) if rel else root
-        for child in directory.readdir():
-            child_rel = rel + "/" + child.basename if rel else child.basename
-            if not child.exists:
-                rctx.delete(child)
-                continue
-            real = str(child.realpath)
-            if real != real_root + "/" + child_rel:
-                # A symlink. Kept when it resolves inside the package; never
-                # walked into, so a link to an ancestor cannot loop.
-                if real != real_root and not real.startswith(real_root + "/"):
-                    rctx.delete(child)
-            elif child.is_dir:
-                pending.append(child_rel)
-
 def fetch_pub_archive(rctx, package_name, version, sha256, base_url = "https://pub.dev"):
     """Downloads a hosted pub package and extracts it at the repository root.
 
@@ -244,5 +207,5 @@ def fetch_pub_archive(rctx, package_name, version, sha256, base_url = "https://p
             ))
     run(["-xzf", _ARCHIVE], "Extracting")
     rctx.delete(_ARCHIVE)
-    drop_escaping_links(rctx)
+    drop_unbuildable_entries(rctx, rctx.path("."))
     return True
