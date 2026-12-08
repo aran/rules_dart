@@ -232,6 +232,32 @@ pub_files_linked(
     files = "@pub_files_directories//packages/a:BUILD.bazel",
 )
 
+# A hosted package's files and the member built over them, for the test that
+# the member links nothing.
+pub_files_fetched_fixture = use_repo_rule("//dart/tests:pub_files_directory.bzl", "pub_files_fetched_fixture")
+
+pub_files_fetched_fixture(name = "pub_fixture_files")
+
+pub_lock_package = use_repo_rule("//dart/pub:pub_lock_package.bzl", "pub_lock_package")
+
+pub_lock_package(
+    name = "pub_fixture_member",
+    files = "@pub_fixture_files//:BUILD.bazel",
+)
+
+# The same over a files root in a directory of its repository.
+pub_lock_package(
+    name = "pub_fixture_member_in_directory",
+    files = "@pub_files_directories//packages/b:BUILD.bazel",
+)
+
+pub_member_links = use_repo_rule("//dart/tests:pub_files_directory.bzl", "pub_member_links")
+
+pub_member_links(
+    name = "pub_fixture_member_links",
+    member = "@pub_fixture_member//:BUILD.bazel",
+)
+
 kernel_checkout = use_extension("//dart/tests:kernel_checkout.bzl", "kernel_checkout", dev_dependency = True)
 use_repo(kernel_checkout, "analyzer_checkout_source", "analyzer_prefixed_source", "analyzer_unserved_source", "kernel_checkout_source", "kernel_prefixed_source", "kernel_unserved_source")
 

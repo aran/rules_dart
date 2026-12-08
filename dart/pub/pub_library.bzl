@@ -40,6 +40,11 @@ DartPackageMemberInfo = _DartPackageMemberInfo
 dart_package_member_info = _dart_package_member_info
 
 def _pub_package_member_impl(ctx):
+    # Not `allow_files = [".dart"]`: that fails a `filegroup` with no files,
+    # which is what a resource-only package's `lib_srcs` is.
+    for f in ctx.files.srcs:
+        if not f.basename.endswith(".dart"):
+            fail("{}: `srcs` holds `{}`, which is not a Dart source; list it in `resources`.".format(ctx.label, f.short_path))
     return [dart_package_member_info(
         label = ctx.label,
         metadata = ctx.attr.package[DartPackageMetadataInfo],
@@ -50,7 +55,7 @@ def _pub_package_member_impl(ctx):
 pub_package_member = rule(
     implementation = _pub_package_member_impl,
     attrs = {
-        "srcs": attr.label_list(allow_files = [".dart"], doc = "The package's `lib/**/*.dart`."),
+        "srcs": attr.label_list(allow_files = True, doc = "The package's `lib/**/*.dart`."),
         "resources": attr.label_list(allow_files = True, doc = "The rest of the package's `lib/`."),
         "package": attr.label(
             mandatory = True,

@@ -26,8 +26,9 @@ void main() {
   _expect('git_cyc_b reaches git_cyc_a', viaA(), 'a');
 
   final runfiles = Runfiles.create();
-  File file(String name) =>
-      File(runfiles.rlocation('rules_dart++pub+dart_pub__git_sub/lib/$name'));
+  File file(String name) => File(
+    runfiles.rlocation('rules_dart++pub+dart_pub_files__git_sub/lib/$name'),
+  );
   List<int>? bytes(String name) =>
       file(name).existsSync() ? file(name).readAsBytesSync() : null;
   const lf = [120, 10, 121, 10];

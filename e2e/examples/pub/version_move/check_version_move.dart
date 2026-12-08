@@ -1,6 +1,6 @@
 // Run from the workspace root: `dart pub/version_move/check_version_move.dart`.
 //
-// Property: a package's source repository describes the files it links in,
+// Property: a package's source repository describes the files it names,
 // whatever was fetched before. A lock that moves a package to another version
 // fetches its files again, and the source repository must be made again from
 // them: the version it states and the dependencies it records for planning

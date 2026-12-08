@@ -4,6 +4,10 @@
 `write_pub_files_root(directory = ...)`, as a rule set extracting a monorepo
 once does, and `pub_files_linked` links `packages/a` in with `link_pub_files`,
 as a source repository does, so a test can check what the link holds.
+
+`pub_files_fetched_fixture` is a hosted package's files repository, which
+`pub_lock_package` builds a member over, and `pub_member_links` lists the
+entries of that member that are links, which there must be none of.
 """
 
 load("//dart/pub:pub_files_root.bzl", "write_pub_files_root")
@@ -16,7 +20,13 @@ def _pub_files_directories_impl(rctx):
 
         # A package may ship one; the root's marker writes over it.
         rctx.file("packages/{}/BUILD.bazel".format(name), "fail('shipped')\n")
-        write_pub_files_root(rctx, directory = "packages/" + name)
+        write_pub_files_root(rctx, {
+            "source": "hosted",
+            "package_name": name,
+            "version": "1.0.0",
+            "sha256": "0" * 64,
+            "base_url": "https://pub.dev",
+        }, directory = "packages/" + name)
     rctx.file("BUILD.bazel", "")
 
 pub_files_directories = repository_rule(
@@ -38,4 +48,40 @@ pub_files_linked = repository_rule(
     implementation = _pub_files_linked_impl,
     attrs = {"files": attr.label()},
     doc = "A source repository linking in one files root of `pub_files_directories`.",
+)
+
+def _pub_files_fetched_fixture_impl(rctx):
+    rctx.file("pubspec.yaml", "name: fixture\nversion: 1.0.0\nenvironment:\n  sdk: ^3.4.0\n")
+    rctx.file("lib/fixture.dart", "const name = 'fixture';\n")
+    rctx.file("lib/src/data.txt", "data\n")
+    rctx.file("LICENSE", "license\n")
+    rctx.file("hook/link.dart", "void main() {}\n")
+    write_pub_files_root(rctx, {
+        "source": "hosted",
+        "package_name": "fixture",
+        "version": "1.0.0",
+        "sha256": "0" * 64,
+        "base_url": "https://pub.dev",
+    })
+    return rctx.repo_metadata(reproducible = True)
+
+pub_files_fetched_fixture = repository_rule(
+    implementation = _pub_files_fetched_fixture_impl,
+    doc = "The files of a hosted package, as `pub_archive_files` would leave them.",
+)
+
+def _pub_member_links_impl(rctx):
+    root = rctx.path(rctx.attr.member).dirname
+    real = root.realpath
+
+    # The repository's own directory may be a link into the contents cache, so
+    # an entry is a link when it does not resolve to a name under that.
+    links = [child.basename for child in root.readdir() if str(child.realpath) != str(real.get_child(child.basename))]
+    rctx.file("BUILD.bazel", "")
+    rctx.file("links.bzl", "LINKS = {}\n".format(json.encode(links)))
+
+pub_member_links = repository_rule(
+    implementation = _pub_member_links_impl,
+    attrs = {"member": attr.label(doc = "A file at the root of the source repository.")},
+    doc = "Names the entries at a source repository's root that are links.",
 )

@@ -67,10 +67,13 @@ def unreplaced_build_hook(build_hook, assets):
     return "hook/build.dart"
 
 def _package_metadata(ctx, fetched_identity):
-    root = locate_package_root(ctx.label.repo_root, ctx.label.package)
-    if root.error != None:
-        fail("%s: %s" % (ctx.label, root.error))
-    package_root = root.root
+    if ctx.file.root:
+        package_root = ctx.file.root.short_path.rpartition("/")[0]
+    else:
+        root = locate_package_root(ctx.label.repo_root, ctx.label.package)
+        if root.error != None:
+            fail("%s: %s" % (ctx.label, root.error))
+        package_root = root.root
     assets = [a[DartCodeAssetInfo] for a in ctx.attr.code_assets]
     data_assets = data_assets_of(ctx.attr.data_assets)
     linked = [a[DartLinkedCodeAssetInfo] for a in ctx.attr.linked_code_assets]
@@ -141,6 +144,10 @@ _ATTRS = {
     ),
     "version": attr.string(
         doc = "The package's own version, as resolved by pub (e.g. `2.2.0`). Set by `pub.package()` / `pub.from_lock()`; leave it empty for a package you build yourself, which has no resolved version. A generated `pubspec.yaml` (for lints and code generators) states it as the constraint on the package, and when two pub repositories supply the package fetched differently, the error names each one's version. It does not make two packages of one name one package: only what a fetcher fetched does.",
+    ),
+    "root": attr.label(
+        doc = "A file at the package's root, the `BUILD.bazel` of a repository that holds the package's files, when this target is declared in another. The package is rooted there, not in this target's directory, so the files stay in the repository that fetched them and this one links none. Leave it unset for a package declared at its own root.",
+        allow_single_file = True,
     ),
     "license_file": attr.label(
         doc = "The package's license text, which a bundler collects into an app's license page (rules_flutter builds Flutter's from it). Set by `pub.from_lock()` to the package's root `NOTICES`, or `LICENSE` when it has none; Gazelle chooses the same way.",

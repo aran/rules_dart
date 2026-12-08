@@ -58,6 +58,37 @@ def _member_test_impl(ctx):
     _contains(env, theirs, facts)
     return unittest.end(env)
 
+def _member_over_files_test_impl(ctx):
+    env = unittest.begin(ctx)
+    files = "@@+r+files//dir:"
+    content = make_pub_member_build_content(
+        "glyphs",
+        "3.13",
+        "1.0.0",
+        unreplaced_hook = "hook/build.dart",
+        link_hook = "hook/link.dart",
+        license_file = "NOTICES",
+        files = files,
+    )
+
+    # Its files stay in the repository that fetched them: the member globs
+    # nothing and roots the package there.
+    _contains(
+        env,
+        content,
+        '    srcs = ["%slib_srcs"],\n' % files,
+        '    resources = ["%slib_resources"],\n' % files,
+        '    build_hook = "%shook/build.dart",\n' % files,
+        '    license_file = "%sNOTICES",\n' % files,
+        '    link_hook = "%shook/link.dart",\n' % files,
+        '    root = "%sBUILD.bazel",\n' % files,
+    )
+    asserts.true(env, "glob(" not in content, content)
+
+    plain = make_pub_member_build_content("glyphs", "3.13", "1.0.0")
+    asserts.true(env, "root = " not in plain, plain)
+    return unittest.end(env)
+
 def _library_test_impl(ctx):
     env = unittest.begin(ctx)
     owner = make_pub_library_build_content("dio", members = ["@m//:dio"], deps = ["@d//:meta"])
@@ -114,8 +145,9 @@ def _test_runner_in_any_cycle_test_impl(ctx):
     return unittest.end(env)
 
 _member_test = unittest.make(_member_test_impl)
+_member_over_files_test = unittest.make(_member_over_files_test_impl)
 _library_test = unittest.make(_library_test_impl)
 _test_runner_in_any_cycle_test = unittest.make(_test_runner_in_any_cycle_test_impl)
 
 def build_content_test_suite(name):
-    small_unittest_suite(name, _member_test, _library_test, _test_runner_in_any_cycle_test)
+    small_unittest_suite(name, _member_test, _member_over_files_test, _library_test, _test_runner_in_any_cycle_test)

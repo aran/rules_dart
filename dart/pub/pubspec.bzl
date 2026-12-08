@@ -9,7 +9,7 @@ repositories do, for hosted packages and for packages fetched another way.
 
 load("//dart/pub/private/pubspec_reader:reader.bzl", "run_pubspec_reader")
 
-def read_pubspec(rctx, package_name, version = "", pubspec = "pubspec.yaml", locked_versions = None):
+def read_pubspec(rctx, package_name, version = "", pubspec = "pubspec.yaml", locked_versions = None, directory = None):
     """Reads a package's pubspec, saying so where pub would refuse it.
 
     pub's checks apply to the fields this returns: `name` must be the package's,
@@ -29,9 +29,12 @@ def read_pubspec(rctx, package_name, version = "", pubspec = "pubspec.yaml", loc
             `name` must match, as pub requires; None to take any valid name,
             for a pubspec read for itself rather than as a package's.
         version: The package's version, for messages; empty for none.
-        pubspec: The pubspec's path, relative to the repository.
+        pubspec: The pubspec's path, relative to the repository, or to `directory`.
         locked_versions: The version the caller will build each of some
             packages at, by name, to compare with the pubspec's constraints.
+        directory: The `path` `pubspec` is relative to, when the package is in
+            another repository; None for this repository's root. Messages name
+            the pubspec as given, never by this directory.
 
     Returns:
         `struct(error, pubspec)`. `error` is the message for a pubspec pub
@@ -57,7 +60,7 @@ def read_pubspec(rctx, package_name, version = "", pubspec = "pubspec.yaml", loc
           numbers, booleans, None), for fields pub's checks do not cover, such
           as Flutter's `flutter:` block.
     """
-    result = run_pubspec_reader(rctx, pubspec, package_name, locked_versions)
+    result = run_pubspec_reader(rctx, pubspec, package_name, locked_versions, directory)
     if not result.refused:
         return result
     if package_name == None:

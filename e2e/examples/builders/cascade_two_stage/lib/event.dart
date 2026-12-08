@@ -6,7 +6,7 @@ part 'event.g.dart';
 // freezed auto-detects `fromJson` via `Library.hasJson`, which walks imports
 // and checks `element.library.firstFragment.source.fullName.startsWith(
 // '/json_annotation/')`. Our package roots live at paths like
-// `/.../rules_dart++pub+dart_pub__json_annotation/...`, so the startsWith
+// `/.../rules_dart++pub+dart_pub_files__json_annotation/...`, so the startsWith
 // check misses — freezed can't be patched per project policy. Declare the
 // JSON methods explicitly so the generator emits them regardless.
 

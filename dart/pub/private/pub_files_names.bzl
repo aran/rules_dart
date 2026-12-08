@@ -15,6 +15,44 @@ FILES_MARKER = "BUILD.bazel"
 # fetched, and its links would then dangle while its globs run.
 FILES_LOAD = "pub_files.bzl"
 
+# The targets a files root's BUILD file declares: the package's Dart sources
+# and the rest of its `lib/`, which a source repository names by label where
+# it would glob files of its own.
+LIB_SRCS = "lib_srcs"
+LIB_RESOURCES = "lib_resources"
+
+FILES_BUILD = """\
+filegroup(
+    name = "{srcs}",
+    srcs = glob(["lib/**/*.dart"], allow_empty = True),
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "{resources}",
+    srcs = glob(
+        ["lib/**"],
+        exclude = ["lib/**/*.dart"],
+        allow_empty = True,
+    ),
+    visibility = ["//visibility:public"],
+)
+
+exports_files(
+    ["{marker}"] + glob(
+        [
+            "pubspec.yaml",
+            "LICENSE",
+            "NOTICES",
+            "hook/build.dart",
+            "hook/link.dart",
+        ],
+        allow_empty = True,
+    ),
+    visibility = ["//visibility:public"],
+)
+""".format(srcs = LIB_SRCS, resources = LIB_RESOURCES, marker = FILES_MARKER)
+
 def files_root_prefix(directory):
     """The path a files root's names are under, from its repository's root.
 
