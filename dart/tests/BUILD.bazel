@@ -208,3 +208,10 @@ bzl_library(
         "//dart/pub:pub_lock_package",
     ],
 )
+
+bzl_library(
+    name = "pub_archive_names",
+    srcs = ["pub_archive_names.bzl"],
+    visibility = ["//visibility:public"],
+    deps = ["//dart/pub/private:pub_archive"],
+)

@@ -17,7 +17,8 @@ def _pub_archive_names_impl(rctx):
         "nfc_names",
         "1.0.0",
         "9f39b71bc5af479cfdae2522c57d4b1eaf77e57efbcf4629563c017b999f25ef",
-        base_url = "file://" + str(registry),
+        # `file:///D:/...` on Windows, `file:///Users/...` elsewhere.
+        base_url = "file:///" + str(registry).lstrip("/"),
     )
     names = sorted([child.basename for child in rctx.path("lib").readdir()])
     rctx.file("BUILD.bazel", "")
