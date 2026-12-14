@@ -51,6 +51,51 @@ void main() {
       ], reason: 'the VM started too late to get even a terminal\'s SIGINT');
     });
 
+    test('holds a signal that comes between two VMs for the second', () async {
+      final relay = SignalRelay(windows: false, stdinIsTerminal: true);
+      final first = _FakeProcess();
+      final firstStatus = relay.wait(first);
+      relay.handle(ProcessSignal.sigterm);
+      expect(first.killed, [ProcessSignal.sigterm]);
+      first.finish(-15);
+      expect(await firstStatus, -15);
+
+      relay.handle(ProcessSignal.sighup);
+      expect(first.killed, hasLength(1), reason: 'the first VM is gone');
+      final second = _FakeProcess();
+      unawaited(relay.wait(second));
+      expect(second.killed, [ProcessSignal.sighup]);
+    });
+
+    test('says whether a signal has come', () {
+      final relay = SignalRelay(windows: false, stdinIsTerminal: true);
+      expect(relay.signalled, isFalse);
+      relay.handle(ProcessSignal.sigint);
+      expect(relay.signalled, isTrue);
+    });
+
+    group('run', skip: Platform.isWindows ? 'needs /bin/sh' : null, () {
+      test('returns what Process.run does', () async {
+        final relay = SignalRelay(windows: false, stdinIsTerminal: true);
+        final result = await relay.run('/bin/sh', [
+          '-c',
+          r'echo "out $0"; echo err >&2; exit 3',
+          'zero',
+        ]);
+        expect(result.exitCode, 3);
+        expect(result.stdout, 'out zero\n');
+        expect(result.stderr, 'err\n');
+      });
+
+      test('passes a signal on to what it runs', () async {
+        final relay = SignalRelay(windows: false, stdinIsTerminal: true);
+        final result = relay.run('/bin/sh', ['-c', 'exec sleep 30']);
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        relay.handle(ProcessSignal.sigterm);
+        expect((await result).exitCode, isNegative);
+      });
+    });
+
     test('watches SIGINT, SIGTERM and SIGHUP outside Windows', () {
       expect(
         SignalRelay(windows: false, stdinIsTerminal: false).watched,

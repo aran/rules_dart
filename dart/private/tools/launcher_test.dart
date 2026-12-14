@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:runfiles/runfiles.dart';
 import 'package:test/test.dart';
 
+import 'served_process.dart';
+
 /// The `dart_binary` launcher as a process, over `launcher_fixture.dart`: that
 /// signalling or ending the launcher ends the program it started.
 ///
@@ -58,14 +60,14 @@ void main(List<String> args) {
     addTearDown(() => Process.killPid(sleeper));
     // Long enough for a job closing with the launcher to have ended it.
     await Future<void>.delayed(const Duration(seconds: 2));
-    expect(_alive(sleeper), isTrue);
+    expect(alive(sleeper), isTrue);
   });
 
   // The launcher becomes the program, so each signal reaches the program once
   // and kills it as it would have killed the launcher.
   group('outside Windows', skip: Platform.isWindows ? 'no signals' : null, () {
     test('the program is the launcher\'s process', () async {
-      final run = await _Run.start([launcher, 'serve']);
+      final run = await ServedRun.start([launcher, 'serve']);
       expect(run.pid, run.process.pid);
       run.process.kill();
       await run.exitCode;
@@ -73,7 +75,7 @@ void main(List<String> args) {
 
     for (final signal in [ProcessSignal.sigterm, ProcessSignal.sighup]) {
       test('$signal to the launcher ends the program', () async {
-        final run = await _Run.start([launcher, 'serve']);
+        final run = await ServedRun.start([launcher, 'serve']);
         run.process.kill(signal);
         expect(await run.exitCode, -signal.signalNumber);
         await run.expectGone();
@@ -85,7 +87,7 @@ void main(List<String> args) {
     test(
       'SIGINT to the launcher\'s process group reaches the program once',
       () async {
-        final run = await _Run.start([
+        final run = await ServedRun.start([
           '/bin/sh',
           '-c',
           r'exec "$0" serve',
@@ -135,7 +137,7 @@ void main(List<String> args) {
 
     test('SIGINT without a terminal is passed on, and the program ends as '
         'it chooses', () async {
-      final run = await _Run.start([launcher, 'serve']);
+      final run = await ServedRun.start([launcher, 'serve']);
       run.process.kill(ProcessSignal.sigint);
       expect(await run.exitCode, 7);
       expect(run.output, contains('clean'));
@@ -143,7 +145,7 @@ void main(List<String> args) {
     });
 
     test('a launcher with stdin closed passes signals on', () async {
-      final run = await _Run.start([
+      final run = await ServedRun.start([
         '/bin/sh',
         '-c',
         r'exec "$0" serve <&-',
@@ -162,7 +164,7 @@ void main(List<String> args) {
         final command =
             'trap : INT; "$launcher" serve; '
             r'echo "launcher_status=$?"';
-        final run = await _Run.start(
+        final run = await ServedRun.start(
           Platform.isMacOS
               ? ['script', '-q', '/dev/null', '/bin/sh', '-c', command]
               : ['script', '-qfec', command, '/dev/null'],
@@ -188,95 +190,14 @@ void main(List<String> args) {
     'on Windows, ending the launcher ends the program',
     skip: Platform.isWindows ? null : 'Windows only',
     () async {
-      final run = await _Run.start([launcher, 'serve']);
+      final run = await ServedRun.start([launcher, 'serve']);
       run.process.kill();
       await run.exitCode;
       final deadline = DateTime.now().add(const Duration(seconds: 15));
-      while (await _serves(run.port) && DateTime.now().isBefore(deadline)) {
+      while (await serves(run.port) && DateTime.now().isBefore(deadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 200));
       }
       await run.expectGone();
     },
   );
 }
-
-/// A launcher running `serve`: its output, and the program's pid and port.
-class _Run {
-  _Run._(this.process);
-
-  static Future<_Run> start(
-    List<String> command, {
-    bool newProcessGroup = false,
-  }) async {
-    // `perl` makes the process a group leader, as a job-control shell or
-    // `timeout` would, so that the whole group can be signalled.
-    final process = await Process.start(
-      newProcessGroup ? 'perl' : command.first,
-      [
-        if (newProcessGroup) ...[
-          '-e',
-          r'setpgrp(0, 0); exec @ARGV or die $!',
-          command.first,
-        ],
-        ...command.sublist(1),
-      ],
-    );
-    final run = _Run._(process);
-    addTearDown(() => process.kill(ProcessSignal.sigkill));
-    process.stderr.listen(stderr.add);
-    final served = Completer<void>();
-    process.stdout.transform(utf8.decoder).listen((text) {
-      run._output.write(text);
-      final match = RegExp(r'(\d+) (\d+)\r?\n').firstMatch('${run._output}');
-      if (match != null && !served.isCompleted) {
-        run.pid = int.parse(match[1]!);
-        run.port = int.parse(match[2]!);
-        served.complete();
-      }
-    });
-    await served.future.timeout(const Duration(seconds: 30));
-    expect(await _serves(run.port), isTrue, reason: 'the program serves');
-    return run;
-  }
-
-  final Process process;
-  final _output = StringBuffer();
-  late final int pid;
-  late final int port;
-
-  String get output => '$_output';
-
-  Future<int> get exitCode async {
-    final code = await process.exitCode.timeout(const Duration(seconds: 30));
-    // What the launcher printed last may still be on its way.
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    return code;
-  }
-
-  Future<void> expectGone() async {
-    expect(await _serves(port), isFalse, reason: 'no orphan holds the port');
-    expect(_alive(pid), isFalse, reason: 'the program\'s process is gone');
-  }
-}
-
-Future<bool> _serves(int port) async {
-  try {
-    (await Socket.connect(
-      InternetAddress.loopbackIPv4,
-      port,
-      timeout: const Duration(seconds: 2),
-    )).destroy();
-    return true;
-  } on SocketException {
-    return false;
-  }
-}
-
-// `tasklist` prints a row with the pid between spaces only for a process
-// that exists.
-bool _alive(int pid) => Platform.isWindows
-    ? RegExp('\\s$pid\\s').hasMatch(
-        Process.runSync('tasklist', ['/FI', 'PID eq $pid', '/NH']).stdout
-            as String,
-      )
-    : Process.runSync('kill', ['-0', '$pid']).exitCode == 0;

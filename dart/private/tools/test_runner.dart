@@ -6,7 +6,9 @@ import 'package:runfiles/runfiles.dart';
 import 'package:test_cpu/test_cpu.dart';
 
 import 'launcher_config.dart';
+import 'launcher_signals.dart';
 import 'runner_snapshot.dart';
+import 'windows_job.dart';
 
 /// Runs a `dart_test`'s pre-compiled kernel with asserts enabled.
 ///
@@ -34,6 +36,11 @@ import 'runner_snapshot.dart';
 /// started used as an undeclared output annotation, which Bazel keeps with the
 /// result (`package:test_cpu`).
 ///
+/// The test does not outlive the launcher: a signal to the launcher is passed
+/// on to the VM it is running (`launcher_signals.dart`), and on Windows the VM
+/// is in a job that ends with the launcher (`windows_job.dart`). Under
+/// `bazel test` Bazel ends the whole process group or job anyway.
+///
 /// The VM writes straight to this process's stdio rather than through it, so a
 /// test that hangs until Bazel kills it still leaves what it printed in
 /// test.log, and the launcher exits with the VM even if the test leaked a
@@ -45,7 +52,12 @@ import 'runner_snapshot.dart';
 /// strategy that ran it and whether `dart pub get` ever ran in the workspace.
 late final String _packagesOption;
 
+/// Passes a signal to this launcher on to the VM it is running, one at a time
+/// (`launcher_signals.dart`).
+late final SignalRelay _relay;
+
 Future<void> main(List<String> args) async {
+  _relay = SignalRelay.watch();
   // Before any process starts, so that each is counted (`test_cpu.dart`).
   final TestCpu? cpu;
   try {
@@ -53,6 +65,18 @@ Future<void> main(List<String> args) async {
   } on TestCpuException catch (e) {
     stderr.writeln('dart_test: $e');
     exit(1);
+  }
+  WindowsJob? job;
+  if (Platform.isWindows) {
+    try {
+      job = WindowsJob.adoptCurrentProcess();
+    } on WindowsJobException catch (e) {
+      stderr.writeln(
+        'dart_test: cannot tie the test to the launcher, which could leave '
+        'it running when the launcher is ended: $e',
+      );
+      exit(1);
+    }
   }
   // Beside the executable rather than in the environment, so that a test run
   // as another target's `data` runs its own kernel (`launcher_config.dart`).
@@ -148,6 +172,15 @@ Future<void> main(List<String> args) async {
   } on TestCpuException catch (e) {
     stderr.writeln('dart_test: $e');
     exit(1);
+  }
+  // The test has run, and its status is what the caller waits for: a failure
+  // to let go of what it left running is reported, not returned.
+  try {
+    job?.disarm();
+  } on WindowsJobException catch (e) {
+    stderr.writeln(
+      'dart_test: processes the test left running end with the launcher: $e',
+    );
   }
   exit(launcherExitCode(code));
 }
@@ -473,7 +506,7 @@ Future<int> _runDirectly(
     includeParentEnvironment: false,
     mode: ProcessStartMode.inheritStdio,
   );
-  return vm.exitCode;
+  return _relay.wait(vm);
 }
 
 /// A run under `bazel coverage`: the test's line and branch coverage,
@@ -562,7 +595,7 @@ class CoverageRun {
       includeParentEnvironment: false,
       mode: ProcessStartMode.inheritStdio,
     );
-    return collecting.exitCode;
+    return _relay.wait(collecting);
   }
 
   /// Converts what `package:test`'s runner collected into the tracefile.
@@ -574,7 +607,7 @@ class CoverageRun {
       includeParentEnvironment: false,
       mode: ProcessStartMode.inheritStdio,
     );
-    return collecting.exitCode;
+    return _relay.wait(collecting);
   }
 }
 
@@ -720,7 +753,12 @@ Future<int> _runUnderRunner({
     if (plan is TrainSnapshot) plan.abandon();
     rethrow;
   }
-  var code = await vm.exitCode;
+  var code = await _relay.wait(vm);
+  // Ended by a signal: nothing more is worth the time the supervisor gave.
+  if (_relay.signalled) {
+    if (plan is TrainSnapshot) plan.abandon();
+    return code;
+  }
 
   // The runner writes its report from the start, so a run that failed without
   // one never started the runner: the VM refused the snapshot.
@@ -781,7 +819,9 @@ Future<int> _runUnderRunner({
   // same suite with a filter no case matches, so that what the test does
   // cannot stop the VM writing the snapshot, nor the training change the
   // result.
-  if (plan is TrainSnapshot) {
+  if (plan is TrainSnapshot && _relay.signalled) {
+    plan.abandon();
+  } else if (plan is TrainSnapshot) {
     try {
       await plan.train(
         dart: dart,
@@ -798,6 +838,7 @@ Future<int> _runUnderRunner({
         ],
         workingDirectory: workingDirectory,
         environment: runEnvironment,
+        run: _relay.run,
       );
     } on RunnerSnapshotException catch (e) {
       stderr.writeln(e);
@@ -826,7 +867,7 @@ Future<int> _noteUnselected({
   required String testPath,
   required TagSelection tags,
 }) async {
-  final listing = await Process.run(
+  final listing = await _relay.run(
     dart,
     [_packagesOption, program, ...arguments],
     workingDirectory: workingDirectory,

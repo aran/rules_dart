@@ -55,6 +55,7 @@ dart_binary(
 dart_test(
     name = "launcher_test",
     size = "small",
+    srcs = ["served_process.dart"],
     args = [
         "$(rlocationpath :launcher)",
         "$(rlocationpath :launcher_fixture)",
@@ -194,7 +195,9 @@ dart_binary(
     name = "test_runner",
     srcs = [
         "launcher_config.dart",
+        "launcher_signals.dart",
         "runner_snapshot.dart",
+        "windows_job.dart",
     ],
     compile_mode = "exe",
     main = "test_runner.dart",
@@ -264,8 +267,10 @@ dart_test(
     size = "small",
     srcs = [
         "launcher_config.dart",
+        "launcher_signals.dart",
         "runner_snapshot.dart",
         "test_runner.dart",
+        "windows_job.dart",
     ],
     main = "test_runner_unit_test.dart",
     deps = [
@@ -313,6 +318,27 @@ dart_test(
     args = ["$(rlocationpath :test_runner_runner_fixture)"],
     data = [":test_runner_runner_fixture"],
     main = "runner_snapshot_cache_test.dart",
+    deps = [
+        "//dart/runfiles",
+        "@ext_pub_deps//:test",
+    ],
+)
+
+# The launcher as a process, signalled, or on Windows ended: it ends the test
+# it started (`bazel run` of a `dart_test`).
+dart_test(
+    name = "test_runner_signals_test",
+    size = "small",
+    srcs = ["served_process.dart"],
+    args = [
+        "$(rlocationpath :test_runner_fixture)",
+        "$(rlocationpath :test_runner_runner_fixture)",
+    ],
+    data = [
+        ":test_runner_fixture",
+        ":test_runner_runner_fixture",
+    ],
+    main = "test_runner_signals_test.dart",
     deps = [
         "//dart/runfiles",
         "@ext_pub_deps//:test",

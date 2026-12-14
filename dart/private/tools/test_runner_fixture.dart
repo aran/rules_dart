@@ -16,6 +16,9 @@ import 'package:test_cpu/test_cpu.dart';
 ///   line.
 /// - `spin <ms>`: keeps a core busy for `<ms>` milliseconds, then prints the
 ///   user CPU time it has used, in microseconds.
+/// - `serve`: holds a port and prints `<pid> <port>`; on SIGINT it shuts down
+///   slowly, printing `clean` and exiting 7 half a second later; any other
+///   signal ends it (`test_runner_signals_test.dart`).
 /// - nothing: passes, so that it runs as a test of its own.
 Future<void> main(List<String> args) async {
   switch (args) {
@@ -55,12 +58,22 @@ Future<void> main(List<String> args) async {
         x = (x * 31 + 7) & 0xffff;
       }
       stdout.writeln(x < 0 ? 0 : processCpu().user.inMicroseconds);
+    case ['serve']:
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      ProcessSignal.sigint.watch().listen((_) async {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        stdout.writeln('clean');
+        await stdout.flush();
+        exit(7);
+      });
+      stdout.writeln('$pid ${server.port}');
+      await stdout.flush();
     case []:
       break;
     default:
       stderr.writeln(
         'usage: stream | leak <release> | linger <release> | env | files | '
-        'spin <ms>',
+        'spin <ms> | serve',
       );
       exit(2);
   }

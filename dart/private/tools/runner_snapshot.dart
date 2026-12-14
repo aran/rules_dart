@@ -227,6 +227,15 @@ class RunnerSnapshotCache {
   }
 }
 
+/// `Process.run`, or what stands in for it.
+typedef ProcessRunner = Future<ProcessResult> Function(
+  String executable,
+  List<String> arguments, {
+  String? workingDirectory,
+  Map<String, String>? environment,
+  bool includeParentEnvironment,
+});
+
 /// What a run under the cache does.
 sealed class RunnerSnapshotPlan {}
 
@@ -248,6 +257,9 @@ final class TrainSnapshot extends RunnerSnapshotPlan {
   /// [runnerArguments] (the runner's kernel and its arguments), and puts it
   /// in place, unless one is there by now or another run is training it.
   ///
+  /// The VM is started with [run], which a caller that must end it with itself
+  /// passes in place of `Process.run`.
+  ///
   /// Throws a [RunnerSnapshotException] if the VM writes none.
   Future<void> train({
     required String dart,
@@ -255,6 +267,7 @@ final class TrainSnapshot extends RunnerSnapshotPlan {
     required List<String> runnerArguments,
     required String? workingDirectory,
     required Map<String, String> environment,
+    ProcessRunner run = Process.run,
   }) async {
     final cache = _cache;
     try {
@@ -262,7 +275,7 @@ final class TrainSnapshot extends RunnerSnapshotPlan {
       try {
         final ProcessResult result;
         try {
-          result = await Process.run(
+          result = await run(
             dart,
             [
               ...vmOptions,
