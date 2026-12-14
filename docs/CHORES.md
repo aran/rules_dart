@@ -462,9 +462,6 @@ pinned to something else in this repo:
 - buildifier is pinned in `overhead/multitool.lock.json` (from
   `bazelbuild/buildtools` releases), not by a hook rev; bump it with the other
   multitool tools.
-- `pre-commit/mirrors-prettier` is archived upstream; `v3.1.0` is the last
-  stable tag and is expected to stay pinned. Do not "upgrade" it to the
-  `v4.0.0-alpha` tags.
 
 **Verification**: `prek run --all-files` passes.
 

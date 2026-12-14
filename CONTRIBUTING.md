@@ -11,8 +11,8 @@ section once the container is up.
 ## Formatting
 
 Starlark files must be formatted by buildifier, and YAML files by yamlfmt.
-Git hooks check this, along with prettier, typos, file hygiene and the commit
-message policy. They run with [prek](https://github.com/j178/prek), which reads
+Git hooks check this, along with typos, file hygiene and the commit message
+policy. They run with [prek](https://github.com/j178/prek), which reads
 `.pre-commit-config.yaml`. Install prek with [uv](https://docs.astral.sh/uv/)
 and set up the hooks once per clone:
 
