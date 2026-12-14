@@ -158,7 +158,9 @@ Future<void> _analyzeContext(
         result = await context.currentSession.getErrors(path);
       } catch (e, stack) {
         // One library's crash costs that library alone.
-        refusals.add(crashed(e, stack, path: path));
+        refusals.add(
+          notPromotedCrash(path, stack) ?? crashed(e, stack, path: path),
+        );
         continue;
       }
       if (result is! ErrorsResult) {

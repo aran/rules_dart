@@ -400,6 +400,36 @@ int later() {
     );
   });
 
+  test('explains the crash on a dependency\'s property that is not '
+      'promoted', () async {
+    final summary = await dep();
+    final app = project(
+      'app',
+      {
+        'app/lib/app.dart': '''
+import 'package:dep/dep.dart';
+
+int use(Holder h) => h.value != null ? h.value + 1 : 0;
+''',
+      },
+      packages: ['app'],
+    );
+    final result = await analyze(app, [summary]);
+    expect(result.exitCode, isNot(0));
+    expect(result.stamped, isFalse);
+    expect(
+      result.output,
+      allOf(
+        contains(
+          '${p.join('app', 'lib', 'app.dart')}: the analyzer crashed '
+          'explaining why a property of a dependency was not promoted',
+        ),
+        isNot(contains('_WhyNotPromotedVisitor')),
+        contains(flag),
+      ),
+    );
+  });
+
   test('refuses a package split across targets under '
       'prefer_relative_imports', () async {
     final impl = await summarize(

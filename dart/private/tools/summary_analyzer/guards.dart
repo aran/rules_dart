@@ -86,6 +86,28 @@ Future<List<String>> summaryLosses(
   return refusals;
 }
 
+// --- why not promoted --------------------------------------------------------
+//
+// An error on a property that flow analysis did not promote (a nullable field
+// used as if its null check held) carries a context message saying why, which
+// `_WhyNotPromotedVisitor` (pkg/analyzer) points at the property's declaration
+// with `nameOffset!`. A property from a summary has no offset, so instead of
+// reporting the error, the analyzer throws, and its library gets no
+// diagnostics at all. Only the analyzer's own source position is missing, so
+// nothing short of changing what it reads could recover them.
+
+/// Why the analyzer threw [stack] on [path], when it is the crash above.
+String? notPromotedCrash(String path, StackTrace stack) {
+  final top = stack.toString().split('\n').first;
+  if (!top.contains('_WhyNotPromotedVisitor.')) return null;
+  return '$path: the analyzer crashed explaining why a property of a '
+      "dependency was not promoted (Dart SDK bug: the explanation needs the "
+      "property's source position, which a summary leaves out). From source "
+      'it reports an error there, likely a nullable property of another '
+      "package used after a null check, and the rest of the library's "
+      'diagnostics; here it reports none of them.';
+}
+
 // --- base/final/sealed -------------------------------------------------------
 //
 // `BaseOrFinalTypeVerifier._reportRestrictionError` (pkg/analyzer) reports
