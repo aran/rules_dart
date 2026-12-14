@@ -360,7 +360,8 @@ class Sub extends Base {}
     );
   });
 
-  test('refuses where the analyzer crashes', () async {
+  test('refuses where the analyzer crashes, naming the file, and reports '
+      'the other libraries', () async {
     final summary = await dep();
     final app = project(
       'app',
@@ -373,12 +374,30 @@ int use(Holder h) {
   return 0;
 }
 ''',
+        'app/lib/later.dart': '''
+int later() {
+  var unused = 1;
+  return 2;
+}
+''',
       },
       packages: ['app'],
     );
     final result = await analyze(app, [summary]);
     expect(result.exitCode, isNot(0));
-    expect(result.output, allOf(contains('crashed'), contains(flag)));
+    expect(result.stamped, isFalse);
+    expect(
+      result.output,
+      allOf(
+        contains('crashed'),
+        contains(p.join('app', 'lib', 'app.dart')),
+        contains(
+          '${p.join('app', 'lib', 'later.dart')}:2:7 - The value of the '
+          "local variable 'unused' isn't used.",
+        ),
+        contains(flag),
+      ),
+    );
   });
 
   test('refuses a package split across targets under '

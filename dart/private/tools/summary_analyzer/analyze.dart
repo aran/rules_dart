@@ -153,7 +153,14 @@ Future<void> _analyzeContext(
         options,
       );
     } else if (file_paths.isDart(p.context, path)) {
-      final result = await context.currentSession.getErrors(path);
+      final SomeErrorsResult result;
+      try {
+        result = await context.currentSession.getErrors(path);
+      } catch (e, stack) {
+        // One library's crash costs that library alone.
+        refusals.add(crashed(e, stack, path: path));
+        continue;
+      }
       if (result is! ErrorsResult) {
         refusals.add('the analyzer gave no diagnostics for $path ($result).');
         continue;
@@ -182,9 +189,11 @@ Future<void> _analyzeContext(
 }
 
 /// What an analyzer crash leaves: no diagnostics for its library at all.
-String crashed(Object e, StackTrace stack) =>
-    'The analyzer crashed, so the library it was analyzing has no '
-    'diagnostics: $e\n${stack.toString().split('\n').take(8).join('\n')}';
+/// [path] is the file it was analyzing, when known.
+String crashed(Object e, StackTrace stack, {String? path}) =>
+    'The analyzer crashed${path == null ? '' : ' on $path'}, so the library '
+    'it was analyzing has no diagnostics: $e\n'
+    '${stack.toString().split('\n').take(8).join('\n')}';
 
 /// The severity a processor gives [d] under [options], or the code's own.
 DiagnosticSeverity? severityOf(AnalysisOptions? options, Diagnostic d) {
