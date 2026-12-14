@@ -17,13 +17,24 @@
 // The program gets the caller's environment, these variables, and the
 // runfiles variables, so that `package:runfiles` in a compiled program finds
 // the runfiles that belong to this executable.
+//
+// The program does not outlive the launcher. Outside Windows the launcher
+// becomes the program (`unix_exec.dart`), so a signal to the launcher, or to
+// its process group, reaches the program once. Windows has no such call: the
+// launcher starts the program in a job that ends with the launcher
+// (`windows_job.dart`) and waits for it (`launcher_signals.dart`).
 import 'dart:io';
 
 import 'package:runfiles/runfiles.dart';
 
 import 'launcher_config.dart';
+import 'launcher_signals.dart';
+import 'unix_exec.dart';
+import 'windows_job.dart';
 
 Future<void> main(List<String> args) async {
+  // Watching a signal would change what the program inherits outside Windows.
+  final relay = Platform.isWindows ? SignalRelay.watch() : null;
   final config = readLauncherConfig('launcher');
   final r = Runfiles.create();
   String resolve(Object? entry) {
@@ -37,21 +48,54 @@ Future<void> main(List<String> args) async {
     final cwd = Platform.environment['BUILD_WORKING_DIRECTORY'];
     if (cwd != null && cwd.isNotEmpty) workingDirectory = cwd;
   }
+  final executable = r.rlocation(config['executable'] as String);
+  final arguments = [
+    for (final argument in config['arguments'] as List<dynamic>)
+      resolve(argument),
+    ...args,
+  ];
+  final environment = {
+    ...r.environment,
+    ...(config['environment'] as Map<String, dynamic>? ?? const {}).map(
+      (key, value) => MapEntry(key, value as String),
+    ),
+  };
+  if (relay == null) {
+    final error = execute(
+      executable,
+      arguments,
+      environment: {...Platform.environment, ...environment},
+      workingDirectory: workingDirectory,
+    );
+    stderr.writeln('launcher: cannot run $executable: $error');
+    exit(1);
+  }
+  final WindowsJob job;
+  try {
+    job = WindowsJob.adoptCurrentProcess();
+  } on WindowsJobException catch (e) {
+    stderr.writeln(
+      'launcher: cannot tie the program to the launcher, '
+      'which could leave it running when the launcher is ended: $e',
+    );
+    exit(1);
+  }
   final process = await Process.start(
-    r.rlocation(config['executable'] as String),
-    [
-      for (final argument in config['arguments'] as List<dynamic>)
-        resolve(argument),
-      ...args,
-    ],
+    executable,
+    arguments,
     workingDirectory: workingDirectory,
-    environment: {
-      ...r.environment,
-      ...(config['environment'] as Map<String, dynamic>? ?? const {}).map(
-        (key, value) => MapEntry(key, value as String),
-      ),
-    },
+    environment: environment,
     mode: ProcessStartMode.inheritStdio,
   );
-  exit(launcherExitCode(await process.exitCode));
+  final code = await relay.wait(process);
+  // The program has run, and its status is what the caller waits for: a
+  // failure to let go of what it left running is reported, not returned.
+  try {
+    job.disarm();
+  } on WindowsJobException catch (e) {
+    stderr.writeln(
+      'launcher: processes the program left running end with the launcher: $e',
+    );
+  }
+  exit(launcherExitCode(code));
 }
