@@ -22,11 +22,11 @@ class ArgsException implements Exception {
   final String message;
 }
 
-/// A command's `--name value` options and its `--flag`s.
+/// A command's `--name value` options, its `--flag`s, and the paths after `--`.
 class Args {
-  Args._(this._values, this._flags);
+  Args._(this._values, this._flags, this.rest);
 
-  static const _flagNames = {'fatal-infos'};
+  static const _flagNames = {'fatal-infos', 'no-plugins'};
 
   /// The options of [args], each value a path made absolute against the
   /// current directory.
@@ -34,8 +34,13 @@ class Args {
     final values = <String, List<String>>{};
     final flags = <String>{};
     final list = args.toList();
+    final rest = <String>[];
     for (var i = 0; i < list.length; i++) {
       final arg = list[i];
+      if (arg == '--') {
+        rest.addAll(list.skip(i + 1).map((r) => p.normalize(p.absolute(r))));
+        break;
+      }
       if (!arg.startsWith('--')) throw ArgsException('unexpected `$arg`');
       final name = arg.substring(2);
       if (_flagNames.contains(name)) {
@@ -46,11 +51,14 @@ class Args {
       final value = list[i];
       values.putIfAbsent(name, () => []).add(p.normalize(p.absolute(value)));
     }
-    return Args._(values, flags);
+    return Args._(values, flags, rest);
   }
 
   final Map<String, List<String>> _values;
   final Set<String> _flags;
+
+  /// The paths after `--`, each made absolute against the current directory.
+  final List<String> rest;
 
   /// The one value of `--name`.
   String one(String name) {

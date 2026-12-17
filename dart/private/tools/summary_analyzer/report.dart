@@ -1,5 +1,7 @@
 // The report `dart analyze` prints (no terminal: no colour, no wrapping),
 // naming each staged file by the workspace path it was copied from.
+import 'dart:convert';
+
 import 'package:analyzer/error/error.dart';
 import 'package:path/path.dart' as p;
 
@@ -14,21 +16,24 @@ class Context {
 class Reported {
   Reported({
     required this.severity,
+    required this.type,
     required this.code,
     required this.file,
     required this.offset,
     required this.length,
     required this.line,
     required this.column,
+    required this.endLine,
+    required this.endColumn,
     required this.message,
     required this.correction,
     required this.context,
   });
 
   final DiagnosticSeverity severity;
-  final String code, file, message;
+  final String type, code, file, message;
   final String? correction;
-  final int offset, length, line, column;
+  final int offset, length, line, column, endLine, endColumn;
   final List<Context> context;
 
   int get _level => switch (severity) {
@@ -106,10 +111,52 @@ int report(
   if (rest.isNotEmpty) emit(rest);
   final n = all.length;
   out.writeln('$n ${n == 1 ? 'issue' : 'issues'} found.');
+  return _exitCode(all, fatalInfos: fatalInfos);
+}
+
+int _exitCode(List<Reported> all, {required bool fatalInfos}) {
   if (all.any((e) => e._level == 0)) return 3;
   if (all.any((e) => e._level == 1)) return 2;
   if (fatalInfos && all.any((e) => e._level == 2)) return 1;
   return 0;
+}
+
+/// Writes [all] to [out] as `dart analyze --format=json` does, every path
+/// absolute; returns the exit code [report] would.
+int reportJson(
+  StringBuffer out,
+  List<Reported> all, {
+  required bool fatalInfos,
+}) {
+  final sorted = [...all]..sort(_compare);
+  Map<String, Object> position(int offset, int line, int column) => {
+    'offset': offset,
+    'line': line,
+    'column': column,
+  };
+  out.write(
+    jsonEncode({
+      'version': 1,
+      'diagnostics': [
+        for (final e in sorted)
+          {
+            'code': e.code,
+            'severity': e.severity.name,
+            'type': e.type,
+            'location': {
+              'file': e.file,
+              'range': {
+                'start': position(e.offset, e.line, e.column),
+                'end': position(e.offset + e.length, e.endLine, e.endColumn),
+              },
+            },
+            'problemMessage': e.message,
+            if (e.correction != null) 'correctionMessage': e.correction!,
+          },
+      ],
+    }),
+  );
+  return _exitCode(all, fatalInfos: fatalInfos);
 }
 
 /// [text] with the staged copy's absolute paths, which messages quote,

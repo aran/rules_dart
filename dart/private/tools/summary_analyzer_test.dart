@@ -4,6 +4,7 @@
 //
 // Arguments: the runfiles paths of the summary analyzer and of the SDK's
 // summary.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -96,6 +97,34 @@ Future<({int exitCode, String output, bool stamped})> analyze(
     exitCode: result.exitCode,
     output: '${result.stdout}${result.stderr}',
     stamped: File(stamp).existsSync(),
+  );
+}
+
+/// Analyzes [files] of [dir] against [summaries], writing `--json`.
+Future<({int exitCode, String output, Object? json})> analyzeJson(
+  Directory dir,
+  List<String> summaries,
+  List<String> files, {
+  List<String> flags = const [],
+}) async {
+  final report = File('${dir.path}.json');
+  final result = await runTool([
+    'analyze',
+    '--project',
+    dir.path,
+    '--sdk-summary',
+    sdkSummary,
+    for (final s in summaries) ...['--summary', s],
+    '--json',
+    report.path,
+    ...flags,
+    '--',
+    for (final f in files) p.join(dir.path, f),
+  ]);
+  return (
+    exitCode: result.exitCode,
+    output: '${result.stdout}${result.stderr}',
+    json: report.existsSync() ? jsonDecode(report.readAsStringSync()) : null,
   );
 }
 
@@ -475,6 +504,102 @@ int two() => one() + 1;
     expect(result.output, allOf(contains('some_plugin'), contains(flag)));
   });
 
+  test(
+    'analyzes without the plugins the options enable under --no-plugins',
+    () async {
+      final app = project(
+        'app',
+        {'app/lib/app.dart': 'int a = 1;\n'},
+        packages: ['app'],
+        options: 'plugins:\n  some_plugin: ^1.0.0\n',
+      );
+      final files = ['analysis_options.yaml', 'src/app/lib/app.dart'];
+      final refused = await analyzeJson(app, [], files);
+      expect(refused.exitCode, 4, reason: refused.output);
+      expect(refused.output, contains('some_plugin'));
+      expect(refused.json, isNull);
+      final result = await analyzeJson(app, [], files, flags: ['--no-plugins']);
+      expect(result.exitCode, 0, reason: result.output);
+      expect(result.json, {'version': 1, 'diagnostics': <Object>[]});
+    },
+  );
+
+  test('writes the diagnostics of only the files after -- as JSON', () async {
+    final summary = await dep();
+    final app = project(
+      'app',
+      {
+        'app/lib/app.dart': '''
+import 'package:dep/dep.dart';
+
+int use(Holder h) => h.missing;
+''',
+        'app/lib/other.dart': "int other() => 'not an int';\n",
+      },
+      packages: ['app'],
+    );
+    final result = await analyzeJson(app, [summary], ['src/app/lib/app.dart']);
+    expect(result.exitCode, 3, reason: result.output);
+    final file = p.join(app.path, 'src', 'app', 'lib', 'app.dart');
+    expect(result.json, {
+      'version': 1,
+      'diagnostics': [
+        {
+          'code': 'undefined_getter',
+          'severity': 'ERROR',
+          'type': 'COMPILE_TIME_ERROR',
+          'location': {
+            'file': file,
+            'range': {
+              'start': {'offset': 55, 'line': 3, 'column': 24},
+              'end': {'offset': 62, 'line': 3, 'column': 31},
+            },
+          },
+          'problemMessage':
+              "The getter 'missing' isn't defined for the type 'Holder'.",
+          'correctionMessage':
+              "Try importing the library that defines 'missing', correcting "
+              "the name to the name of an existing getter, or defining a "
+              "getter or field named 'missing'.",
+        },
+      ],
+    });
+  });
+
+  test('analyzes a file after -- that the options exclude', () async {
+    final app = project(
+      'app',
+      {'app/lib/app.g.dart': "int a = 'not an int';\n"},
+      packages: ['app'],
+      options: 'analyzer:\n  exclude:\n    - "**/*.g.dart"\n',
+    );
+    final result = await analyzeJson(app, [], ['src/app/lib/app.g.dart']);
+    expect(result.exitCode, 3, reason: result.output);
+    expect((result.json! as Map)['diagnostics'], [
+      containsPair('code', 'invalid_assignment'),
+    ]);
+  });
+
+  for (final (what, file) in [
+    ('a missing file', 'src/app/lib/gone.dart'),
+    ('a directory', 'src/app/lib'),
+    ('a file it does not read', 'src/app/README.md'),
+    ('a file outside the project', '../elsewhere.dart'),
+  ]) {
+    test('fails on $what after --', () async {
+      File(p.join(scratch.path, 'elsewhere.dart')).writeAsStringSync('');
+      final app = project(
+        'app',
+        {'app/lib/app.dart': 'int a = 1;\n', 'app/README.md': 'app\n'},
+        packages: ['app'],
+      );
+      final result = await analyzeJson(app, [], ['src/app/lib/app.dart', file]);
+      expect(result.exitCode, 64, reason: result.output);
+      expect(result.output, contains(p.normalize(p.join(app.path, file))));
+      expect(result.json, isNull);
+    });
+  }
+
   test('leaves out a file whose library a summary holds', () async {
     final summary = await dep();
     final app = project(
@@ -489,9 +614,16 @@ void main() => print(Thing());
       },
       packages: ['app', 'dep'],
     );
-    final result = await analyze(app, [summary]);
+    final stamped = await analyze(app, [summary]);
+    expect(stamped.exitCode, 0, reason: stamped.output);
+    expect(stamped.stamped, isTrue);
+    final result = await analyzeJson(
+      app,
+      [summary],
+      ['src/dep/lib/dep.dart', 'src/app/bin/main.dart'],
+    );
     expect(result.exitCode, 0, reason: result.output);
-    expect(result.stamped, isTrue);
+    expect(result.json, {'version': 1, 'diagnostics': <Object>[]});
   });
 
   test('summarizes a library with its parts', () async {

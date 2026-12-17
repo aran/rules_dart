@@ -30,11 +30,27 @@ import 'report.dart';
 
 var _rulesRegistered = false;
 
-/// Analyzes `--project`; writes `--stamp` when nothing is reported.
+/// Analyzes `--project`, or only its files after `--` when given, as
+/// `dart analyze <paths>` does; writes `--stamp` when nothing is reported,
+/// and every diagnostic to `--json` when given. With `--no-plugins`, the
+/// analyzer plugins the options enable do not run, as with
+/// `dart analyze --no-plugins`, rather than refusing the project.
 Future<Result> analyze(Args args) async {
   final project = args.one('project');
-  final stamp = args.one('stamp');
+  final stamp = args.all('stamp').singleOrNull;
+  final json = args.all('json').singleOrNull;
   final fatalInfos = args.flag('fatal-infos');
+  final plugins = !args.flag('no-plugins');
+  if (stamp == null && json == null) {
+    throw ArgsException('give `--stamp` or `--json`');
+  }
+  final missing = [
+    for (final path in args.rest)
+      if (!File(path).existsSync()) path,
+  ];
+  if (missing.isNotEmpty) {
+    throw ArgsException('no file to analyze at ${missing.join(', ')}');
+  }
   if (!_rulesRegistered) {
     registerLintRules();
     _rulesRegistered = true;
@@ -46,9 +62,25 @@ Future<Result> analyze(Args args) async {
   final diagnostics = <Reported>[];
   final refusals = <String>[];
   try {
+    final named = _byContext(collection.contexts, args.rest);
+    final unread = <String>[];
     for (final context in collection.contexts) {
-      await _analyzeContext(context, diagnostics, refusals);
+      await _analyzeContext(
+        context,
+        args.rest.isEmpty
+            ? (context.contextRoot.analyzedFiles().toList()..sort())
+            : named[context] ?? const [],
+        plugins: plugins,
+        diagnostics: diagnostics,
+        refusals: refusals,
+        unread: unread,
+      );
     }
+    if (args.rest.isNotEmpty && unread.isNotEmpty) {
+      throw ArgsException('the analyzer reads none of ${unread.join(', ')}');
+    }
+  } on ArgsException {
+    rethrow;
   } catch (e, stack) {
     refusals.add(crashed(e, stack));
   } finally {
@@ -58,21 +90,17 @@ Future<Result> analyze(Args args) async {
   refusals.addAll(exceptions.refusals);
 
   final src = p.join(project, 'src');
-  final out = StringBuffer();
-  final code = report(
-    out,
-    withoutUnresolvedDocImports(
-      diagnostics,
-      project: project,
-      code: (d) => d.code,
-      file: (d) => d.file,
-      message: (d) => d.message,
-      line: (d) => d.line,
-      column: (d) => d.column,
-    ),
-    src,
-    fatalInfos: fatalInfos,
+  final kept = withoutUnresolvedDocImports(
+    diagnostics,
+    project: project,
+    code: (d) => d.code,
+    file: (d) => d.file,
+    message: (d) => d.message,
+    line: (d) => d.line,
+    column: (d) => d.column,
   );
+  final out = StringBuffer();
+  final code = report(out, kept, src, fatalInfos: fatalInfos);
   if (refusals.isNotEmpty) {
     out.writeln();
     for (final r in refusals) {
@@ -81,12 +109,49 @@ Future<Result> analyze(Args args) async {
     out.write(turnOff);
     return (exitCode: 4, output: unstage(out.toString(), src));
   }
+  if (json != null) {
+    final written = StringBuffer();
+    reportJson(written, kept, fatalInfos: fatalInfos);
+    File(json).writeAsStringSync(written.toString());
+    return (exitCode: code, output: '');
+  }
   if (code != 0) return (exitCode: code, output: unstage(out.toString(), src));
-  File(stamp).writeAsStringSync('analyzed\n');
+  File(stamp!).writeAsStringSync('analyzed\n');
   return (exitCode: 0, output: '');
 }
 
-/// Analyzes the files of [context].
+/// The files named after `--`, sorted, by the innermost context whose root
+/// holds each; a file of an excluded path is analyzed too, as
+/// `dart analyze <paths>` analyzes it.
+Map<DriverBasedAnalysisContext, List<String>> _byContext(
+  List<DriverBasedAnalysisContext> contexts,
+  List<String> files,
+) {
+  final named = <DriverBasedAnalysisContext, List<String>>{};
+  final outside = <String>[];
+  for (final file in files.toSet().toList()..sort()) {
+    DriverBasedAnalysisContext? owner;
+    for (final context in contexts) {
+      final root = context.contextRoot.root.path;
+      if (p.isWithin(root, file) &&
+          (owner == null || p.isWithin(owner.contextRoot.root.path, root))) {
+        owner = context;
+      }
+    }
+    if (owner == null) {
+      outside.add(file);
+    } else {
+      named.putIfAbsent(owner, () => []).add(file);
+    }
+  }
+  if (outside.isNotEmpty) {
+    throw ArgsException('not in `--project`: ${outside.join(', ')}');
+  }
+  return named;
+}
+
+/// Analyzes [paths] of [context]; adds each path it does not read to
+/// [unread].
 ///
 /// A Dart file whose library a `--summary` holds, such as an executable's
 /// entrypoint that a library it depends on also lists, is analyzed by the
@@ -94,14 +159,17 @@ Future<Result> analyze(Args args) async {
 /// summary, not to the file, so it is left out.
 Future<void> _analyzeContext(
   DriverBasedAnalysisContext context,
-  List<Reported> diagnostics,
-  List<String> refusals,
-) async {
+  List<String> paths, {
+  required bool plugins,
+  required List<Reported> diagnostics,
+  required List<String> refusals,
+  required List<String> unread,
+}) async {
   final driver = context.driver;
   final rp = PhysicalResourceProvider.INSTANCE;
   final parseSession = AnalysisOptionsParseSession();
   final libraries = <String>[];
-  for (final path in context.contextRoot.analyzedFiles().toList()..sort()) {
+  for (final path in paths) {
     if (file_paths.isAnalysisOptionsYaml(p.context, path)) {
       final package = context.contextRoot.workspace.findPackageFor(path);
       final r = parseSession.parse(
@@ -121,13 +189,13 @@ Future<void> _analyzeContext(
           r.analysisOptions,
         );
       }
-      final plugins = [
+      final enabled = [
         ...r.analysisOptions.enabledLegacyPluginNames,
         for (final c in r.analysisOptions.pluginsOptions.configurations) c.name,
       ];
-      if (plugins.isNotEmpty) {
+      if (plugins && enabled.isNotEmpty) {
         refusals.add(
-          '$path enables analyzer plugins (${plugins.join(', ')}), which '
+          '$path enables analyzer plugins (${enabled.join(', ')}), which '
           'analysis against summaries cannot run.',
         );
       }
@@ -187,6 +255,8 @@ Future<void> _analyzeContext(
         result: result,
       );
       if (!result.isPart) libraries.add(path);
+    } else {
+      unread.add(path);
     }
   }
   final fixData = File(
@@ -233,6 +303,7 @@ void convert(
       continue;
     }
     final loc = lineInfo.getLocation(d.offset);
+    final end = lineInfo.getLocation(d.offset + d.length);
     final context = <Context>[];
     for (final m in d.contextMessages) {
       LineInfo? li;
@@ -259,12 +330,15 @@ void convert(
     out.add(
       Reported(
         severity: severity,
+        type: code.type.name,
         code: code.lowerCaseName,
         file: d.source.fullName,
         offset: d.offset,
         length: d.length,
         line: loc.lineNumber,
         column: loc.columnNumber,
+        endLine: end.lineNumber,
+        endColumn: end.columnNumber,
         message: d.message,
         correction: d.correctionMessage,
         context: context,

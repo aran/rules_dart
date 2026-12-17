@@ -26,6 +26,7 @@ build that analyzes nothing never fails over summaries.
 """
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+load("//dart:providers.bzl", _DartSummaryAnalyzerInfo = "DartSummaryAnalyzerInfo")
 load("//dart/private:common.bzl", "PATH_MAPPING", "SDK_ENV")
 load("//dart/private:dart_info.bzl", "dart_info_with_summaries", "dep_summaries", "summaries_info")
 load("//dart/private:exec_groups.bzl", "PORTABLE", "portable_sdk")
@@ -37,16 +38,7 @@ visibility("//dart/...")
 
 SUMMARIES_FLAG = "--@rules_dart//dart:analysis_summaries=false"
 
-DartSummaryAnalyzerInfo = provider(
-    doc = "The summary analyzer and the summary of the SDK it analyzes against, or `enabled = False` with `--@rules_dart//dart:analysis_summaries` off.",
-    fields = {
-        "enabled": "bool: Whether analysis runs against summaries.",
-        "error": "str or None: Why no summary analyzer is available, reported by an analysis that needs one.",
-        "tool": "FilesToRunProvider: The summary analyzer.",
-        "sdk_summary": "File: The SDK's summary.",
-        "version": "str: The version of the SDK.",
-    },
-)
+DartSummaryAnalyzerInfo = _DartSummaryAnalyzerInfo
 
 def _analyzer_toolchain_error(ctx, sdk):
     toolchain = ctx.toolchains["//dart:analyzer_toolchain_type"]

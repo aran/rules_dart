@@ -368,6 +368,21 @@ function body leaves unchanged; only the link reads the full `modules`.""",
     },
 )
 
+DartSummaryAnalyzerInfo = provider(
+    doc = """The summary analyzer and the summary of the SDK it analyzes against, or \
+`enabled = False` with `--@rules_dart//dart:analysis_summaries` off.
+
+`@rules_dart//dart/private:summary_analyzer` provides it, for a rule set that \
+analyzes a target against `DartInfo.summaries` with its own aspect.""",
+    fields = {
+        "enabled": "bool: Whether analysis runs against summaries.",
+        "error": "str or None: Why no summary analyzer is available, reported by an analysis that needs one.",
+        "tool": "FilesToRunProvider: The summary analyzer.",
+        "sdk_summary": "File: The SDK's summary.",
+        "version": "str: The version of the SDK.",
+    },
+)
+
 DartImportCheckInfo = provider(
     doc = """The import checks of a target and everything it depends on, from \
 `dart_import_check_aspect`.
