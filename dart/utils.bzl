@@ -40,6 +40,11 @@ load(
     _resolve_package_identity = "resolve_package_identity",
     _runfiles_path = "runfiles_path",
 )
+load(
+    "//dart/private:dart_analyze_aspect.bzl",
+    _SUMMARY_ANALYSIS_ATTRS = "SUMMARY_ANALYSIS_ATTRS",
+    _summary_analysis_inputs = "summary_analysis_inputs",
+)
 load("//dart/private:dart_compile.bzl", _dart_compile_action = "dart_compile_action")
 load(
     "//dart/private:dart_coverage.bzl",
@@ -138,6 +143,52 @@ dart_info = _dart_info
 # among its `toolchains`: `dart_info()` declares the library's analyzer
 # summary, which analysis against summaries reads and nothing else builds.
 SUMMARY_ATTRS = _SUMMARY_ATTRS
+
+# An analysis of a target's own files against its dependencies' analyzer
+# summaries, by a program of your own that an aspect runs, as `dart_analyze`
+# runs the summary analyzer: see `summary_analysis_inputs`. The program depends
+# on `@rules_dart//dart:analyzer`, the resolved SDK's `package:analyzer`, the
+# one analyzer that reads the SDK's summaries, and builds its context with
+# `@rules_dart//dart/analysis`:
+#
+#     def _impl(target, ctx):
+#         inputs = summary_analysis_inputs(ctx, target, ctx.label.name + ".my_check")
+#         if inputs == None:
+#             return []
+#         if inputs.error:
+#             fail(inputs.error)
+#         out = ctx.actions.declare_file(ctx.label.name + ".my_check.txt")
+#         args = ctx.actions.args()
+#         args.add("--project", inputs.project.dirname)
+#         args.add("--sdk-summary", inputs.sdk_summary)
+#         args.add_all(inputs.summaries, before_each = "--summary")
+#         args.add("--out", out)
+#         ctx.actions.run(
+#             executable = ctx.executable._my_check,
+#             arguments = [args],
+#             inputs = inputs.inputs,
+#             outputs = [out],
+#             exec_group = PORTABLE,
+#         )
+#         return [OutputGroupInfo(my_check = depset([out]))]
+#
+#     my_check = aspect(
+#         implementation = _impl,
+#         attr_aspects = ["deps"],
+#         attrs = SUMMARY_ANALYSIS_ATTRS | {
+#             "_my_check": attr.label(
+#                 default = "//tools:my_check",  # a dart_binary
+#                 executable = True,
+#                 cfg = config.exec(PORTABLE),
+#             ),
+#         },
+#         exec_groups = PORTABLE_EXEC_GROUPS,
+#         toolchains = COPY_TO_DIRECTORY_TOOLCHAINS,
+#     )
+summary_analysis_inputs = _summary_analysis_inputs
+
+# What an aspect calling `summary_analysis_inputs` merges into its `attrs`.
+SUMMARY_ANALYSIS_ATTRS = _SUMMARY_ANALYSIS_ATTRS
 
 # The package a target is part of, declared as rules_dart's rules declare it. A
 # rule merges `package_identity_attrs()` (the `package` attribute, a

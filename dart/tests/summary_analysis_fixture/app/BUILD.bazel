@@ -1,0 +1,14 @@
+load("//dart:defs.bzl", "dart_library", "dart_package_metadata")
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "summary_analysis_app",
+)
+
+dart_library(
+    name = "app",
+    srcs = ["lib/app.dart"],
+    package = ":pubspec-metadata",
+    visibility = ["//dart/tests/summary_analysis_fixture:__pkg__"],
+    deps = ["//dart/tests/summary_analysis_fixture/dep"],
+)

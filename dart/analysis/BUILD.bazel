@@ -1,0 +1,32 @@
+load("//dart:defs.bzl", "dart_library", "dart_package_metadata")
+load("//dart/private:analyzer_library.bzl", "current_analyzer_library")
+
+# `package:analyzer` of the resolved Dart SDK; `@rules_dart//dart:analyzer`
+# names it, from a package every build loads.
+current_analyzer_library(
+    name = "analyzer",
+    visibility = ["//dart:__pkg__"],
+)
+
+# The summary analyzer builds its context from the same file.
+exports_files(
+    ["lib/summary_context.dart"],
+    visibility = ["//visibility:public"],
+)
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "rules_dart_analysis",
+)
+
+# `package:rules_dart_analysis/summary_context.dart`: the analysis context of a
+# target's own files against its dependencies' analyzer summaries, for a
+# program an aspect runs with `summary_analysis_inputs`
+# (`@rules_dart//dart:utils.bzl`).
+dart_library(
+    name = "analysis",
+    srcs = ["lib/summary_context.dart"],
+    package = ":pubspec-metadata",
+    visibility = ["//visibility:public"],
+    deps = ["//dart:analyzer"],
+)

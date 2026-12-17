@@ -23,12 +23,12 @@ load(
     "dart_source_archive_prefix",
     "dart_source_archive_url",
     "source_tool_packages",
-    "source_tool_target",
+    "write_source_tool_unavailable",
     _fetch_dart_analyzer_source = "fetch_dart_analyzer_source",
     _fetch_dart_kernel_source = "fetch_dart_kernel_source",
 )
 load("//dart/private:toolchain_selection.bzl", "edge_commit", "unserved_release_error")
-load("//dart/private:toolchains_repo.bzl", "CROSS_TARGETS", "PLATFORMS", "SDK_CACHE_DIR", "SDK_ERROR_LOAD", "TARGET_PLATFORMS", "cross_pair", "cross_tool_files", "dart_bin", "sdk_tool_error_target")
+load("//dart/private:toolchains_repo.bzl", "CROSS_TARGETS", "PLATFORMS", "SDK_CACHE_DIR", "TARGET_PLATFORMS", "cross_pair", "cross_tool_files", "dart_bin")
 load("//dart/private:versions.bzl", "CROSS_TOOL_VERSIONS", "SOURCE_VERSIONS", "TOOL_VERSIONS")
 
 ########
@@ -326,7 +326,7 @@ def _source_tool_impl(repository_ctx):
     tool = repository_ctx.attr.tool
     root, problem = source_checkout_problem(repository_ctx, source_tool_packages(tool))
     if problem:
-        repository_ctx.file("BUILD.bazel", SDK_ERROR_LOAD + sdk_tool_error_target(source_tool_target(tool), problem))
+        write_source_tool_unavailable(repository_ctx, tool, problem)
     else:
         fetch = {
             "kernel": fetch_dart_kernel_source,

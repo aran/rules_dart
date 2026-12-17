@@ -336,6 +336,7 @@ def _what_an_sdk_lacks_fails_when_used_test_impl(ctx):
     }
     parts["cross"][cross_pair("macos-arm64", "linux-arm64")] = {"missing": {"gen_snapshot": "no compiler", "dartaotruntime": "no runtime"}}
     parts["tools"]["kernel"] = {"error": "no source"}
+    parts["tools"]["analyzer"] = {"error": "no analyzer source"}
     build = _build(toolchains_build_content({"dart": _parts("dart", "3.14.1"), "next": parts}, "dart", {}))
 
     # A toolchain matching a platform the SDK lacks would end Bazel's search
@@ -351,6 +352,11 @@ def _what_an_sdk_lacks_fails_when_used_test_impl(ctx):
     asserts.true(env, "next-macos-arm64_cross_linux-riscv64_toolchain" in names, names)
     _contains(env, build, 'name = "next-kernel_unavailable",\n    message = "no source"')
     _contains(env, build, '"@rules_dart//dart:is_outline_kernel": ":next-kernel_unavailable"')
+
+    # The analyzer library, which only `@rules_dart//dart:analyzer` resolves,
+    # fails that target's analysis with the same reason.
+    _contains(env, build, 'name = "next-analyzer_library_unavailable",\n    message = "`@rules_dart//dart:analyzer` is built from the same source as the summary analyzer, which cannot be had:\\nno analyzer source"')
+    _contains(env, build, 'name = "next-analyzer_library",\n    library = ":next-analyzer_library_unavailable"')
 
     # On the machine Bazel runs on, the last platform tried, a host the SDK
     # lacks stops the build with the reason.
@@ -391,7 +397,7 @@ def _a_checkout_serves_only_this_machine_test_impl(ctx):
     # Which machine that is is known when repositories are fetched, not when
     # the toolchains every machine shares are written.
     names = _toolchain_names(_build(toolchains_build_content(sdks, "dart", {})))
-    asserts.equals(env, ["local-analyzer_toolchain", "local-outline_toolchain"], sorted([n for n in names if n.startswith("local-")]))
+    asserts.equals(env, ["local-analyzer_library_toolchain", "local-analyzer_toolchain", "local-outline_toolchain"], sorted([n for n in names if n.startswith("local-")]))
     here = _build(host_toolchains_build_content("macos-arm64", None, sdks, {}))
     asserts.equals(
         env,

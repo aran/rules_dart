@@ -66,20 +66,27 @@ def exported_libraries(reached):
     """For a target that is not a library: the libraries it holds, by label."""
     return {dep.label: dep for dep in reached if DartInfo in dep}
 
-def forwarded_library(info, reached):
+def forwarded_library(info, reached, provider):
     """The dependency whose `DartInfo` this target passes on unchanged, or `None`.
 
-    `dart_test_package` hands on `package:test`'s library; such a target has
-    nothing of its own to compile or check.
+    `dart_test_package` hands on `package:test`'s library, and
+    `@rules_dart//dart:analyzer` the library of a toolchain, which a toolchain
+    reached hands on in its provider's `exported`; such a target has nothing
+    of its own to compile or check.
 
     Args:
       info: The target's `DartInfo`.
       reached: `reached_targets(ctx, provider)`.
+      provider: The aspect's provider.
 
     Returns:
       The forwarded dependency Target, or `None`.
     """
+    candidates = list(reached)
     for dep in reached:
+        if DartInfo not in dep:
+            candidates.extend(getattr(dep[provider], "exported", {}).values())
+    for dep in candidates:
         if DartInfo in dep and dep[DartInfo].srcs == info.srcs and dep[DartInfo].packages == info.packages:
             return dep
     return None

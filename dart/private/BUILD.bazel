@@ -243,6 +243,17 @@ bzl_library(
 )
 
 bzl_library(
+    name = "analyzer_library",
+    srcs = ["analyzer_library.bzl"],
+    visibility = ["//dart:__subpackages__"],
+    deps = [
+        ":dart_deps",
+        ":exec_groups",
+        "//dart:providers",
+    ],
+)
+
+bzl_library(
     name = "dart_analyze_aspect",
     srcs = ["dart_analyze_aspect.bzl"],
     visibility = ["//dart:__subpackages__"],

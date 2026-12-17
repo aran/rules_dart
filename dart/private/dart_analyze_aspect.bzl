@@ -336,39 +336,25 @@ def _analyze(ctx, name, staged, sdk_inputs, resource_set):
     )
     return stamp
 
-def _analyze_against_summaries(ctx, name, config, info, entry, own, analyzer, summaries, unloaded_report):
-    """Declares the analysis of `own` against the summaries of what it depends on; returns the stamp it writes on success.
+def _analyze_against_summaries(ctx, name, inputs, analyzer):
+    """Declares the analysis of a target's own files against the summaries of what it depends on; returns the stamp it writes on success.
 
-    The staged project holds the target's own files, generated ones among
-    them (no summary holds a target's own parts), and the options; every
-    other library resolves from a summary, so an edit that leaves a
+    `inputs` is the target's `summary_analysis_inputs`: an edit that leaves a
     dependency's summary unchanged does not re-run this action.
     """
-    mine = [f for f in getattr(info, "srcs", []) if not f.short_path.startswith("../")]
-    staged = stage_config_project(
-        ctx,
-        config,
-        info.transitive_packages.to_list(),
-        mine + entry + own,
-        own,
-        name + ".summaries",
-        portable_sdk(ctx),
-        unloaded_report = unloaded_report,
-    )
     stamp = ctx.actions.declare_file(name + ".analyzed")
     args = ctx.actions.args()
     args.add("analyze")
-    _add_project(args, staged)
-    sdk_summary = summaries.sdk or analyzer.sdk_summary
-    args.add("--sdk-summary", sdk_summary)
-    args.add_all(summaries.deps, before_each = "--summary")
+    args.add_all([inputs.project], before_each = "--project", map_each = _project_dir, expand_directories = False)
+    args.add("--sdk-summary", inputs.sdk_summary)
+    args.add_all(inputs.summaries, before_each = "--summary")
     args.add("--stamp", stamp)
     args.add("--fatal-infos")
     summary_analyzer_action(
         ctx,
         analyzer,
         args,
-        depset(staged.inputs + [sdk_summary], transitive = [summaries.deps]),
+        inputs.inputs,
         [stamp],
         "DartAnalyze",
         "Analyzing Dart sources of %{label} against summaries",
@@ -482,26 +468,27 @@ def _format_check(ctx, name, changes):
     )
     return stamp
 
-def _summaries(ctx, analyzer, info):
-    """`info.summaries`, failing where analysis against them cannot run.
+def _summaries_error(ctx, analyzer, info):
+    """Why analysis against `info.summaries` cannot run, or None.
 
     Read from the provider the analysis stages, so a target reaches its
     libraries' summaries however its rule came by them (through another rule
     set's aspect, say), and an executable's analysis-only dependencies (a
     `sky_engine`) are among them.
     """
+    if not analyzer.enabled:
+        return ("%s: analysis against analyzer summaries is off " +
+                "(`%s`), so no library's summary is built. Build without that flag.") % (ctx.label, SUMMARIES_FLAG)
     if analyzer.error != None:
-        fail(analyzer.error)
+        return analyzer.error
     summaries = getattr(info, "summaries", None)
     if summaries == None:
-        fail(("%s: its `DartInfo` was not built by `dart_info()` (or `DartAnalyzableInfo` by " +
-              "`dart_analyzable_info()`) and carries no analyzer summaries, which analysis " +
-              "against summaries (`--@rules_dart//dart:analysis_summaries`, on by default) " +
-              "reads. Build it with the constructors in `@rules_dart//dart:utils.bzl`, or " +
-              "build with %s.") % (ctx.label, SUMMARIES_FLAG))
-    if summaries.error != None:
-        fail(summaries.error)
-    return summaries
+        return ("%s: its `DartInfo` was not built by `dart_info()` (or `DartAnalyzableInfo` by " +
+                "`dart_analyzable_info()`) and carries no analyzer summaries, which analysis " +
+                "against summaries (`--@rules_dart//dart:analysis_summaries`, on by default) " +
+                "reads. Build it with the constructors in `@rules_dart//dart:utils.bzl`, or " +
+                "build with %s.") % (ctx.label, SUMMARIES_FLAG)
+    return summaries.error
 
 def _listed_by_dependencies(info, own):
     """The paths among an executable's `own` that a library `info` reaches lists among its sources.
@@ -529,20 +516,27 @@ def _listed_by_dependencies(info, own):
     listed = {f.path: None for f in info.transitive_srcs.to_list()}
     return [path for path in candidates if path in listed]
 
-def _dart_analyze_aspect_impl(target, ctx):
+def _own_files(ctx, target):
+    """What of `target` an analysis checks, or None for a target with nothing to check.
+
+    A target's own files are its `DefaultInfo` Dart files — a library's
+    sources, which for a `flutter_library` are its package's `lib/` — plus an
+    executable's entrypoints, which no package can name, less those a
+    library it depends on lists, which that library checks. Generated and
+    external files are never checked, nor targets in other repositories.
+
+    Returns:
+      `struct(info, entry, own)`: the `DartInfo` closure the analysis stages,
+      the executable's entrypoints, and the own Files by path.
+    """
+
     # Checked here, not with `required_providers`: that matches only rules that
     # advertise the provider via `provides`, which dart_library and downstream
     # producers do not.
     if DartInfo not in target and DartAnalyzableInfo not in target:
-        return []
+        return None
     if ctx.label.repo_name:
-        return []
-
-    # A target's own files are its `DefaultInfo` Dart files — a library's
-    # sources, which for a `flutter_library` are its package's `lib/` — plus an
-    # executable's entrypoints, which no package can name, less those a
-    # library it depends on lists, which that library checks. Generated and
-    # external files are never checked.
+        return None
     if DartAnalyzableInfo in target:
         info = target[DartAnalyzableInfo].dart_info
         entry = target[DartAnalyzableInfo].entry_srcs.to_list()
@@ -559,14 +553,129 @@ def _dart_analyze_aspect_impl(target, ctx):
         if f.is_source and not f.short_path.startswith("../"):
             own[f.path] = f
     if DartAnalyzableInfo in target:
-        for path in _listed_by_dependencies(info, own):
+        theirs = _listed_by_dependencies(info, own)
+        for path in theirs:
             own.pop(path)
+        entry = [f for f in entry if f.path not in theirs]
     if not own:
+        return None
+    return struct(info = info, entry = entry, own = own)
+
+def _summary_inputs(ctx, target, name, selected):
+    analyzer = ctx.attr._summary_analyzer[DartSummaryAnalyzerInfo]
+    own = selected.own.values()
+    error = _summaries_error(ctx, analyzer, selected.info)
+    if error != None:
+        return struct(error = error, project = None, inputs = None, sdk_summary = None, summaries = None, srcs = own)
+    summaries = selected.info.summaries
+
+    # The staged project holds the target's own files, generated ones among
+    # them (no summary holds a target's own parts), and the options; every
+    # other library resolves from a summary.
+    mine = [f for f in getattr(selected.info, "srcs", []) if not f.short_path.startswith("../")]
+    staged = stage_config_project(
+        ctx,
+        ctx.attr._analysis_config[DartAnalysisConfigInfo],
+        selected.info.transitive_packages.to_list(),
+        mine + selected.entry + own,
+        own,
+        name,
+        portable_sdk(ctx),
+        unloaded_report = unloaded_srcs_report(target),
+    )
+    sdk_summary = summaries.sdk or analyzer.sdk_summary
+    return struct(
+        error = None,
+        project = staged.src_tree,
+        inputs = depset(staged.inputs + [sdk_summary], transitive = [summaries.deps]),
+        sdk_summary = sdk_summary,
+        summaries = summaries.deps,
+        srcs = own,
+    )
+
+def summary_analysis_inputs(ctx, target, name):
+    """What an analysis of `target`'s own files against its dependencies' analyzer summaries reads.
+
+    For an aspect of another rule set running a program of its own on the
+    resolved Dart SDK's `package:analyzer` (`@rules_dart//dart:analyzer`, with
+    `@rules_dart//dart/analysis` to build the context), as `dart_analyze` runs
+    the summary analyzer: one action per target, reading only that target's own
+    files, so it re-runs only when they or a declaration they can see change.
+    The aspect merges `SUMMARY_ANALYSIS_ATTRS` into its `attrs`, takes
+    `exec_groups = PORTABLE_EXEC_GROUPS`, lists `COPY_TO_DIRECTORY_TOOLCHAINS`
+    among its `toolchains`, and runs its program in the `PORTABLE` execution
+    group, built with `cfg = config.exec(PORTABLE)`.
+
+    A summary is read only by the analyzer that wrote it, the summary analyzer
+    of the SDK's analyzer toolchain, which is why the program is built on
+    `@rules_dart//dart:analyzer` and nothing else. It holds a library's
+    declarations and nothing informative: an element of a dependency has no
+    doc comment and no offset into its source.
+
+    The target's own files are chosen as `dart_analyze` chooses them: the
+    `.dart` files of its `DefaultInfo` and an executable's entrypoints that are
+    source files of this repository, less a file a library it depends on lists
+    (an executable's `main` inside that library's `lib/`): the analyzer would
+    read that file's library from the library's summary, and the library's
+    own analysis checks it. Each sits at
+    `<project dir>/src/<its short_path>` in the staged project, whose options
+    (those `--@rules_dart//dart:analysis_config` lists) exclude everything else
+    staged, so the analysis context's analyzed files are the target's own.
+
+    Args:
+      ctx: The aspect's context.
+      target: The target the aspect is applied to.
+      name: What the declared files' names start with, unique among the
+        aspects applied to one target: `ctx.label.name + ".<your aspect>"`.
+
+    Returns:
+      None for a target with nothing of its own to analyze: no `DartInfo` or
+      `DartAnalyzableInfo`, in another repository, or with no own source
+      file (an executable whose one file a library it depends on lists). Otherwise a struct:
+
+      - `error`: why the analysis cannot run (summaries off, no analyzer
+        toolchain for the SDK, a dependency without summaries), naming the
+        fix, or None. The other fields are None when it is set, but `srcs`;
+        the caller fails with it or skips the target.
+      - `project`: the staged project's `src` directory, a tree artifact. The
+        project directory, which `summaryContextCollection` takes, is
+        `project.dirname`; under path mapping, pass it with `map_each` and
+        `expand_directories = False`.
+      - `sdk_summary`: the SDK's summary File (with Flutter's `sky_engine`
+        reached, the one adding its `dart:ui`).
+      - `summaries`: depset of the dependencies' summary Files.
+      - `inputs`: depset of everything the analysis reads: the action's inputs.
+      - `srcs`: the target's own Files.
+    """
+    selected = _own_files(ctx, target)
+    if selected == None:
+        return None
+    return _summary_inputs(ctx, target, name, selected)
+
+# What an aspect calling `summary_analysis_inputs` merges into its `attrs`.
+SUMMARY_ANALYSIS_ATTRS = KERNEL_TOOL_ATTR | {
+    "_summary_analyzer": attr.label(
+        default = "//dart/private:summary_analyzer",
+        providers = [DartSummaryAnalyzerInfo],
+        cfg = config.exec(PORTABLE),
+    ),
+    "_analysis_config": attr.label(
+        default = "//dart:analysis_config",
+        providers = [DartAnalysisConfigInfo],
+    ),
+}
+
+def _dart_analyze_aspect_impl(target, ctx):
+    selected = _own_files(ctx, target)
+    if selected == None:
         return []
+    info = selected.info
+    entry = selected.entry
+    own = selected.own
     own_paths = sorted([f.short_path for f in own.values()])
 
     name = ctx.label.name + ".dart_analyze"
-    config = ctx.attr._config[DartAnalysisConfigInfo]
+    config = ctx.attr._analysis_config[DartAnalysisConfigInfo]
 
     # From source, the analyzer reads what compiles the target and what only
     # it reads: a `sky_engine` named in a dependency's `analysis_deps`.
@@ -600,7 +709,10 @@ def _dart_analyze_aspect_impl(target, ctx):
     analyzer = ctx.attr._summary_analyzer[DartSummaryAnalyzerInfo]
     if NO_ANALYZE_TAG not in tags:
         if analyzer.enabled:
-            stamp = _analyze_against_summaries(ctx, name, config, info, entry, own.values(), analyzer, _summaries(ctx, analyzer, info), unloaded_report)
+            inputs = _summary_inputs(ctx, target, name + ".summaries", selected)
+            if inputs.error != None:
+                fail(inputs.error)
+            stamp = _analyze_against_summaries(ctx, name, inputs, analyzer)
         else:
             stamp = _analyze(ctx, name, staged, sdk_inputs, resource_set)
         groups["dart_analyze"] = depset([stamp])
@@ -658,16 +770,7 @@ def _dart_analyze_aspect_impl(target, ctx):
 
 dart_analyze = aspect(
     implementation = _dart_analyze_aspect_impl,
-    attrs = KERNEL_TOOL_ATTR | {
-        "_summary_analyzer": attr.label(
-            default = "//dart/private:summary_analyzer",
-            providers = [DartSummaryAnalyzerInfo],
-            cfg = config.exec(PORTABLE),
-        ),
-        "_config": attr.label(
-            default = "//dart:analysis_config",
-            providers = [DartAnalysisConfigInfo],
-        ),
+    attrs = SUMMARY_ANALYSIS_ATTRS | {
         "_analysis_host": attr.label(
             default = "//dart/private/tools:analysis_host.dart",
             allow_single_file = True,

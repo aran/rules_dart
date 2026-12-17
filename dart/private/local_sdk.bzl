@@ -34,9 +34,9 @@ CROSS_TOOLS_PLACEHOLDER = "    # @DART_CROSS_TOOLS@"
 _NOT_LINKED = ["BUILD", "BUILD.bazel", "MODULE.bazel", "REPO.bazel", "WORKSPACE", "WORKSPACE.bazel"]
 
 # The toolchains of the tools built from an SDK's source, and what their targets need.
-_SDK_TOOL_TARGETS = ["outline", "analyzer"]
+_SDK_TOOL_TARGETS = ["outline", "analyzer", "analyzer_library"]
 
-_SDK_TOOLS_LOAD = 'load("@rules_dart//dart:toolchain.bzl", "dart_analyzer_toolchain", "dart_outline_toolchain")\n' + SDK_ERROR_LOAD
+_SDK_TOOLS_LOAD = 'load("@rules_dart//dart:toolchain.bzl", "dart_analyzer_library_toolchain", "dart_analyzer_toolchain", "dart_outline_toolchain")\n' + SDK_ERROR_LOAD
 
 # The directories `tools/build.py` builds in: `out` on Linux and Windows,
 # `xcodebuild` on macOS, as `tools/utils.py` has it.
@@ -361,7 +361,7 @@ _CROSS_SDK_DOC = "A Dart SDK {} laid out to cross-compile for one target. A cros
 
 dart_local_sdk = repository_rule(
     _dart_local_sdk_impl,
-    doc = _SDK_DOC.format("the directory of its `version_file`") + " Its `:outline` and `:analyzer` are the toolchains of the SDK's tools on this platform, of this platform's version.",
+    doc = _SDK_DOC.format("the directory of its `version_file`") + " Its `:outline`, `:analyzer` and `:analyzer_library` are the toolchains of the SDK's tools on this platform, of this platform's version.",
     attrs = dict(_VERSION_FILE_ATTRS, **dict(_SDK_ATTRS, **_TOOLS_ATTR)),
 )
 
@@ -397,7 +397,7 @@ def _dart_checkout_sdk_tools_impl(rctx):
 
 dart_checkout_sdk_tools = repository_rule(
     _dart_checkout_sdk_tools_impl,
-    doc = "The outline and analyzer toolchains of the SDK built in a checkout for this machine.",
+    doc = "The outline, analyzer and analyzer library toolchains of the SDK built in a checkout for this machine.",
     attrs = dict(_CHECKOUT_ATTRS, **_TOOLS_ATTR),
     local = True,
 )

@@ -38,7 +38,7 @@ def _files_impl(rctx):
 
 kernel_checkout_files = repository_rule(_files_impl)
 
-def _prefixed(helper, name, prefix, field, tool):
+def _prefixed(helper, name, prefix, field, tool, library = None):
     def impl(rctx):
         # The caller's own root package, which the helper must leave alone.
         root_build = "filegroup(name = \"root_marker\", srcs = [], visibility = [\"//visibility:public\"])\n"
@@ -47,6 +47,8 @@ def _prefixed(helper, name, prefix, field, tool):
         result = helper(rctx, rctx.attr.path, prefix)
         if getattr(result, field) != "//%s:%s" % (prefix, tool):
             fail("%s returned %s" % (name, getattr(result, field)))
+        if library and result.analyzer != "//%s/%s" % (prefix, library):
+            fail("%s returned the library %s" % (name, result.analyzer))
         if rctx.read("BUILD.bazel") != root_build or rctx.read("caller.txt") != "written by the caller":
             fail("%s changed the caller's files" % name)
         written = sorted([c.basename for c in rctx.path(".").readdir()])
@@ -59,7 +61,7 @@ def _prefixed(helper, name, prefix, field, tool):
 
 kernel_prefixed_source = _prefixed(fetch_dart_kernel_source, "fetch_dart_kernel_source", "kernel_source", "outline_tool", "outline_tool")
 
-analyzer_prefixed_source = _prefixed(fetch_dart_analyzer_source, "fetch_dart_analyzer_source", "analyzer_source", "summary_analyzer", "summary_analyzer")
+analyzer_prefixed_source = _prefixed(fetch_dart_analyzer_source, "fetch_dart_analyzer_source", "analyzer_source", "summary_analyzer", "summary_analyzer", library = "analyzer")
 
 def _impl(ctx):
     root = ctx.path(Label("@kernel_checkout_files//:BUILD.bazel")).dirname

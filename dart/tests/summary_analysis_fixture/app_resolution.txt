@@ -1,0 +1,2 @@
+src/dart/tests/summary_analysis_fixture/app/lib/app.dart: greeter: Greeter from package:summary_analysis_dep/greeting.dart, doc comment: null, name offset: null
+src/dart/tests/summary_analysis_fixture/app/lib/app.dart: length: int from dart:core, doc comment: null, name offset: null

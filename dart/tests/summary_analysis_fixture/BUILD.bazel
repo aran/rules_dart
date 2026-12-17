@@ -1,0 +1,86 @@
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load(":rules.bzl", "no_inputs_test", "refused_without_summaries_test", "resolution")
+
+# An analysis of the kind another module runs, on `summary_analysis_inputs`
+# and a program built on `@rules_dart//dart:analyzer`: `app`'s own file,
+# resolved against the summary of `dep`, which declares the type it uses.
+
+resolution(
+    name = "app_resolution",
+    target = "//dart/tests/summary_analysis_fixture/app",
+)
+
+# The type resolves to its declaration in `dep`, read from the summary, which
+# holds no doc comment and no offset.
+diff_test(
+    name = "resolves_from_summary_test",
+    size = "small",
+    file1 = ":app_resolution",
+    file2 = "app_resolution.txt",
+)
+
+# A binary whose `main` the library it depends on lists: the file is the
+# library's, whose analysis resolves it, and the binary has no inputs.
+resolution(
+    name = "entry_lib_resolution",
+    target = "//dart/tests/summary_analysis_fixture/entry:lib",
+)
+
+diff_test(
+    name = "library_resolves_entrypoint_test",
+    size = "small",
+    file1 = ":entry_lib_resolution",
+    file2 = "entry_lib_resolution.txt",
+)
+
+resolution(
+    name = "entry_app_resolution",
+    tags = ["manual"],
+    target = "//dart/tests/summary_analysis_fixture/entry:app",
+)
+
+no_inputs_test(
+    name = "leaves_dependency_file_out_test",
+    size = "small",
+    target_under_test = ":entry_app_resolution",
+)
+
+resolution(
+    name = "app_resolution_without_summaries",
+    tags = ["manual"],
+    target = "//dart/tests/summary_analysis_fixture/app",
+)
+
+refused_without_summaries_test(
+    name = "refused_without_summaries_test",
+    size = "small",
+    target_under_test = ":app_resolution_without_summaries",
+)
+
+filegroup(
+    name = "not_dart",
+    srcs = ["app_resolution.txt"],
+)
+
+resolution(
+    name = "not_dart_resolution",
+    tags = ["manual"],
+    target = ":not_dart",
+)
+
+no_inputs_test(
+    name = "not_dart_test",
+    size = "small",
+    target_under_test = ":not_dart_resolution",
+)
+
+bzl_library(
+    name = "rules",
+    srcs = ["rules.bzl"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//dart:utils",
+        "@bazel_skylib//lib:unittest",
+    ],
+)

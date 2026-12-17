@@ -1,0 +1,13 @@
+load("//dart:defs.bzl", "dart_binary")
+
+# A program on the resolved SDK's `package:analyzer`, which reads that SDK's
+# summaries: what an aspect of another module runs over its targets.
+dart_binary(
+    name = "resolve",
+    main = "resolve.dart",
+    visibility = ["//dart/tests/summary_analysis_fixture:__pkg__"],
+    deps = [
+        "//dart:analyzer",
+        "//dart/analysis",
+    ],
+)

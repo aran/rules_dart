@@ -1,0 +1,26 @@
+load("//dart:defs.bzl", "dart_binary", "dart_library", "dart_package_metadata")
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "summary_analysis_entry",
+)
+
+# Lists the binary's `main`, as a Flutter app's library lists `lib/main.dart`.
+dart_library(
+    name = "lib",
+    srcs = [
+        "lib/greeting.dart",
+        "lib/main.dart",
+    ],
+    package = ":pubspec-metadata",
+    visibility = ["//dart/tests/summary_analysis_fixture:__pkg__"],
+)
+
+# Its one file is the library's, which the analyzer would read from the
+# library's summary: it has nothing of its own to analyze.
+dart_binary(
+    name = "app",
+    main = "lib/main.dart",
+    visibility = ["//dart/tests/summary_analysis_fixture:__pkg__"],
+    deps = [":lib"],
+)

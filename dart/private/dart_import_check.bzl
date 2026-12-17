@@ -416,7 +416,7 @@ def _import_check_aspect_impl(target, ctx):
     if DartInfo not in target:
         return [DartImportCheckInfo(stamps = depset(), exported = exported_libraries(reached))]
     info = target[DartInfo]
-    forwarded = forwarded_library(info, reached)
+    forwarded = forwarded_library(info, reached, DartImportCheckInfo)
     if forwarded != None:
         return [forwarded[DartImportCheckInfo]]
     direct = direct_dart_deps(ctx, info, reached, DartImportCheckInfo)

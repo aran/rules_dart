@@ -638,7 +638,7 @@ exports_files(
 # and format-checked with this repository's.
 dart_binary(
     name = "summary_analyzer",
-    srcs = _SUMMARY_ANALYZER_SRCS[1:],
+    srcs = _SUMMARY_ANALYZER_SRCS[1:] + ["//dart/analysis:lib/summary_context.dart"],
     compile_mode = "exe",
     main = "summary_analyzer.dart",
     deps = [

@@ -225,6 +225,24 @@ toolchain_type(
     visibility = ["//visibility:public"],
 )
 
+# `package:analyzer` of a Dart SDK, from the source its summary analyzer is
+# built on: a `dart_analyzer_library_toolchain`. The `dart` extension registers
+# one with each analyzer toolchain. A type of its own, because every library's
+# summary is written by the summary analyzer, the analyzer's own among them.
+toolchain_type(
+    name = "analyzer_library_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+# `package:analyzer` of the resolved Dart SDK, built from the source its
+# summary analyzer is: the dependency of a program that reads that SDK's
+# analyzer summaries, with `//dart/analysis` to build its analysis context.
+alias(
+    name = "analyzer",
+    actual = "//dart/analysis:analyzer",
+    visibility = ["//visibility:public"],
+)
+
 alias(
     name = "resolved_toolchain",
     actual = "//dart/private/sdk_tools:resolved_toolchain",
@@ -321,6 +339,7 @@ bzl_library(
     srcs = ["toolchain.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        ":providers",
         "//dart/private:toolchain_selection",
         "//dart/private:toolchains_repo",
     ],
@@ -333,6 +352,7 @@ bzl_library(
     deps = [
         "//dart/private:build_settings",
         "//dart/private:common",
+        "//dart/private:dart_analyze_aspect",
         "//dart/private:dart_compile",
         "//dart/private:dart_coverage",
         "//dart/private:dart_data_asset",

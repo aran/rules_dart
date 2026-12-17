@@ -2071,6 +2071,40 @@ bazel test //... --@rules_dart//dart:analysis_summaries=false
 
 `@rules_dart//dart/fix` always runs the SDK's own `dart fix`, from source.
 
+### Your own analysis against summaries
+
+A check of your own written on `package:analyzer` can run the way
+`dart_analyze` does: an aspect runs your program on each target, and the
+program reads the target's own files against its dependencies' summaries.
+
+Build the program on `@rules_dart//dart:analyzer`, not on `analyzer` from pub.
+Only the analyzer that wrote a summary can read it, and this is that analyzer's
+`package:analyzer`, built from the source of the Dart SDK the build uses. Build
+its analysis context with `summaryContextCollection` from
+`package:rules_dart_analysis/summary_context.dart`
+(`@rules_dart//dart/analysis`), the code the summary analyzer itself uses.
+
+```starlark
+dart_binary(
+    name = "my_check",
+    main = "bin/my_check.dart",
+    deps = [
+        "@rules_dart//dart:analyzer",
+        "@rules_dart//dart/analysis",
+    ],
+)
+```
+
+In the aspect, `summary_analysis_inputs(ctx, target, name)` from
+`@rules_dart//dart:utils.bzl` stages the target's own files and returns the
+project directory, the SDK summary, the dependencies' summaries and the
+action's inputs. It returns `None` for a target with nothing to analyze, and an
+`error` when the inputs can't be had, such as with summaries off, for the aspect
+to fail with or skip. The comment above it in `utils.bzl` has a whole aspect.
+
+An element read from a summary has a library's declarations and nothing more: no
+doc comment, and no offset into its source.
+
 ### Analysis workers
 
 Analysis and fixes run in Bazel persistent workers, so a tool's start-up is paid
@@ -3718,6 +3752,13 @@ Register the tools with a `dart_outline_toolchain` and a
 or `:is_analysis_summaries` for the analyzer. Or turn each off with
 `--@rules_dart//dart:outline_kernel=false` and
 `--@rules_dart//dart:analysis_summaries=false`.
+
+Beside the analyzer toolchain, register a `dart_analyzer_library_toolchain`
+whose `library` is the same repository's `//analyzer` (with a prefix,
+`//<prefix>/analyzer`) and whose `version` is the same. It is what
+`@rules_dart//dart:analyzer` gives programs that read the SDK's summaries (see
+[Your own analysis against summaries](#your-own-analysis-against-summaries)).
+Its `library` takes no `select`: only those programs build it.
 
 ## Examples
 

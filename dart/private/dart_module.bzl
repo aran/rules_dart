@@ -315,7 +315,7 @@ def _module_aspect_impl(target, ctx):
     # A target that passes on a dependency's `DartInfo` (`dart_test_package`
     # handing on `package:test`'s library) passes on its modules too, rather
     # than compiling the same files a second time.
-    forwarded = forwarded_library(info, reached)
+    forwarded = forwarded_library(info, reached, DartModuleInfo)
     if forwarded != None:
         return [forwarded[DartModuleInfo]]
     direct = direct_dart_deps(ctx, info, reached, DartModuleInfo)

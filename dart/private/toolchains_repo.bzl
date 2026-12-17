@@ -186,6 +186,10 @@ dart_sdk_error(
 )
 """.format(name = name, message = json.encode(message))
 
+# What `@rules_dart//dart:analyzer` fails with when the source its library is
+# built from cannot be had, the summary analyzer's reason following.
+ANALYZER_LIBRARY_UNAVAILABLE = "`@rules_dart//dart:analyzer` is built from the same source as the summary analyzer, which cannot be had:\n%s"
+
 def sdk_tool_error_target(name, message):
     """A tool that fails the build with `message` when it is built, as BUILD text.
 
@@ -220,8 +224,8 @@ def sdk_tool_toolchains(version, tools, prefix = ""):
         prefix: Prefixed to the targets' names.
 
     Returns:
-        The targets `<prefix>outline` and `<prefix>analyzer`, for a BUILD file
-        with `SDK_ERROR_LOAD`.
+        The targets `<prefix>outline`, `<prefix>analyzer` and
+        `<prefix>analyzer_library`, for a BUILD file with `SDK_ERROR_LOAD`.
     """
     content = ""
     labels = {}
@@ -233,6 +237,16 @@ def sdk_tool_toolchains(version, tools, prefix = ""):
             labels[tool] = ":" + name
         else:
             labels[tool] = "@%s//:%s" % (part["repo"], target)
+
+    # Only `@rules_dart//dart:analyzer` resolves the library's toolchain, so
+    # it fails when analyzed.
+    part = tools["analyzer"]
+    if "error" in part:
+        name = prefix + "analyzer_library_unavailable"
+        content += sdk_error_target(name, ANALYZER_LIBRARY_UNAVAILABLE % part["error"])
+        labels["analyzer_library"] = ":" + name
+    else:
+        labels["analyzer_library"] = "@%s//analyzer" % part["repo"]
     return content + """
 dart_outline_toolchain(
     name = "{prefix}outline",
@@ -253,7 +267,14 @@ dart_analyzer_toolchain(
     version = "{version}",
     visibility = ["//visibility:public"],
 )
-""".format(prefix = prefix, kernel = labels["kernel"], analyzer = labels["analyzer"], version = version)
+
+dart_analyzer_library_toolchain(
+    name = "{prefix}analyzer_library",
+    library = "{analyzer_library}",
+    version = "{version}",
+    visibility = ["//visibility:public"],
+)
+""".format(prefix = prefix, kernel = labels["kernel"], analyzer = labels["analyzer"], analyzer_library = labels["analyzer_library"], version = version)
 
 def _toolchain(name, toolchain_type, toolchain, settings = None, exec_compatible_with = None, target_compatible_with = None):
     """A `toolchain` target, as BUILD text.
@@ -477,10 +498,11 @@ def _sdk_toolchains(sdk, parts, unavailable):
     def tool_toolchains(name, tools, exec_compatible_with = None):
         return "".join([
             _toolchain(name + tool + "_toolchain", tool + "_toolchain_type", tools + tool, settings, exec_compatible_with = exec_compatible_with)
-            for tool in ["outline", "analyzer"]
+            for tool in ["outline", "analyzer", "analyzer_library"]
         ])
 
-    # The outline stripper and the summary analyzer of the same SDK.
+    # The outline stripper, the summary analyzer and the analyzer library of
+    # the same SDK.
     if version:
         implementations += sdk_tool_toolchains(version, parts["tools"], prefix)
         toolchains += tool_toolchains(prefix, _sdk_label(prefix))
@@ -595,7 +617,7 @@ alias(
 #
 # What the toolchains of the root package resolve to.
 
-load("@rules_dart//dart:toolchain.bzl", "dart_analyzer_toolchain", "dart_outline_toolchain", "dart_toolchain")
+load("@rules_dart//dart:toolchain.bzl", "dart_analyzer_library_toolchain", "dart_analyzer_toolchain", "dart_outline_toolchain", "dart_toolchain")
 """ + SDK_ERROR_LOAD + implementations,
     }
 
