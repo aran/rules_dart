@@ -475,6 +475,25 @@ int two() => one() + 1;
     expect(result.output, allOf(contains('some_plugin'), contains(flag)));
   });
 
+  test('leaves out a file whose library a summary holds', () async {
+    final summary = await dep();
+    final app = project(
+      'app',
+      {
+        'dep/lib/dep.dart': depLibrary,
+        'app/bin/main.dart': """
+import 'package:dep/dep.dart';
+
+void main() => print(Thing());
+""",
+      },
+      packages: ['app', 'dep'],
+    );
+    final result = await analyze(app, [summary]);
+    expect(result.exitCode, 0, reason: result.output);
+    expect(result.stamped, isTrue);
+  });
+
   test('summarizes a library with its parts', () async {
     final summary = await summarize(
       project(
