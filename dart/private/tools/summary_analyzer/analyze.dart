@@ -26,6 +26,7 @@ import 'args.dart';
 import 'context.dart';
 import 'doc_imports.dart';
 import 'guards.dart';
+import 'plugins.dart';
 import 'report.dart';
 
 var _rulesRegistered = false;
@@ -35,6 +36,9 @@ Future<Result> analyze(Args args) async {
   final project = args.one('project');
   final stamp = args.one('stamp');
   final fatalInfos = args.flag('fatal-infos');
+  if (pluginRefusal(project, args.all('governing-options')) case final r?) {
+    return (exitCode: 4, output: r);
+  }
   if (!_rulesRegistered) {
     registerLintRules();
     _rulesRegistered = true;
@@ -113,16 +117,6 @@ Future<void> _analyzeContext(
           r.diagnostics,
           content.lineInfo,
           r.analysisOptions,
-        );
-      }
-      final plugins = [
-        ...r.analysisOptions.enabledLegacyPluginNames,
-        for (final c in r.analysisOptions.pluginsOptions.configurations) c.name,
-      ];
-      if (plugins.isNotEmpty) {
-        refusals.add(
-          '$path enables analyzer plugins (${plugins.join(', ')}), which '
-          'analysis against summaries cannot run.',
         );
       }
     } else if (file_paths.isAndroidManifestXml(p.context, path)) {

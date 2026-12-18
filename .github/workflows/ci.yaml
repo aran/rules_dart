@@ -770,6 +770,28 @@ jobs:
           out=$(bazel test --@rules_dart//dart:analysis_summaries=false //fixtures/analysis_failure/summaries/user 2>&1 || true)
           grep -q -- "- fixtures/analysis_failure/summaries/user/lib/user.dart:4:7 - The type 'Sub' must be 'base'" <<<"$out"
           echo "OK: dropped error refused against summaries, reported from source"
+      # Analysis never runs an analyzer plugin, so options enabling one are
+      # refused, from source and against summaries, in the same words.
+      - name: analysis_failure/plugins — expect options enabling an analyzer plugin to be refused in either analyzer
+        working-directory: e2e/examples
+        run: |
+          check() {
+            for summaries in true false; do
+              if out=$(bazel test --@rules_dart//dart:analysis_config=//fixtures/analysis_failure/plugins:config --@rules_dart//dart:analysis_summaries=$summaries "$1" 2>&1); then
+                echo "ERROR: $1 should have been refused (analysis_summaries=$summaries)"
+                exit 1
+              fi
+              grep -qF -- "$2" <<<"$out" || { echo "$out"; exit 1; }
+            done
+          }
+          check //fixtures/analysis_failure/plugins/legacy "fixtures/analysis_failure/plugins/legacy/analysis_options.yaml enables the legacy analyzer plugin \`custom_lint\` (\`analyzer: plugins:\`)."
+          check //fixtures/analysis_failure/plugins/new_style "fixtures/analysis_failure/plugins/new_style/analysis_options.yaml enables the analyzer plugin \`some_plugin\` (\`plugins:\`). Analysis under Bazel does not support analyzer plugins yet."
+          # Only the nearest options above a file govern it: those below
+          # `legacy/` enable no plugin, so their package is analyzed.
+          for summaries in true false; do
+            bazel test --@rules_dart//dart:analysis_config=//fixtures/analysis_failure/plugins:config --@rules_dart//dart:analysis_summaries=$summaries //fixtures/analysis_failure/plugins/legacy/overridden || [ $? -eq 4 ]
+          done
+          echo "OK: analyzer plugins refused in either analyzer, and only where they govern"
       # A `flutter_library` lists its files in `DefaultInfo` and leaves
       # `DartAnalyzableInfo.entry_srcs` empty; they are its own files all the same.
       - name: analysis_failure — expect a flutter_library-shaped target to be analyzed

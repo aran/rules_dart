@@ -1,0 +1,17 @@
+load("@rules_dart//dart:defs.bzl", "dart_analysis_options", "dart_library")
+
+# Expected red: analysis never runs an analyzer plugin, so options enabling one,
+# here under a top-level `plugins:`, are refused, from source and against
+# summaries alike, rather than analyzed without the plugin's diagnostics. The
+# code is clean.
+dart_library(
+    name = "new_style",
+    srcs = ["lib/new_style.dart"],
+    tags = ["manual"],
+)
+
+dart_analysis_options(
+    name = "options",
+    src = "analysis_options.yaml",
+    visibility = ["//fixtures/analysis_failure/plugins:__pkg__"],
+)

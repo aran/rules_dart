@@ -160,9 +160,6 @@ dart_analysis_config = rule(
     ),
 )
 
-def _is_under(path, directory):
-    return directory == "" or path.startswith(directory + "/")
-
 def _wrapper_options(excluded):
     """The `analysis_options.yaml` at the staged project root.
 
@@ -203,6 +200,30 @@ def _write_options_excluding_unloaded(ctx, options, report, name, output):
         execution_requirements = PATH_MAPPING,
     )
 
+def _governing_options(config, own):
+    """The options files `config` lists that govern one of the Files `own`: for each, the nearest above it."""
+    by_dir = {f.short_path.rpartition("/")[0]: f for f in config.options_files}
+    governing = {}
+    for f in own:
+        parts = f.short_path.split("/")[:-1]
+        for n in range(len(parts), -1, -1):
+            options = by_dir.get("/".join(parts[:n]))
+            if options != None:
+                governing[options.short_path] = options
+                break
+    return [f for f in config.options_files if f.short_path in governing]
+
+def _add_governing_options(args, config, own):
+    """Names to the analysis the options files governing `own`, each by its workspace path.
+
+    It refuses options enabling an analyzer plugin, which it never runs
+    (`summary_analyzer/plugins.dart`), alike in either analyzer.
+    """
+    args.add_all(
+        [f.short_path for f in _governing_options(config, own)],
+        before_each = "--governing-options",
+    )
+
 def stage_config_project(ctx, config, packages, files, own, name, dart_sdk_info, unloaded_report = None):
     """Stages a project holding every options file `config` lists.
 
@@ -221,7 +242,7 @@ def stage_config_project(ctx, config, packages, files, own, name, dart_sdk_info,
         config's own.
       files: Files to stage besides the config's.
       own: The Files being checked; everything else staged is excluded from
-        analysis, but for the options files above one of them.
+        analysis, but for the options files governing one of them.
       name: Prefix for the staged paths.
       dart_sdk_info: The toolchain's `DartSdkInfo` (see `pubspec_stub`).
       unloaded_report: The `unloaded_srcs_report` of an executable: those of
@@ -233,18 +254,13 @@ def stage_config_project(ctx, config, packages, files, own, name, dart_sdk_info,
     """
     packages = merge_package_records(packages + config.packages)
     layout = project_layout(packages, files + config.files + config.options_files, own)
-    own_paths = [f.short_path for f in own]
     own_set = {f.path: True for f in own}
 
     # Everything else under `src/` is there to resolve against, and excluded —
-    # except the options files above one of the own files. Their own
+    # except the options files governing one of the own files. Their own
     # diagnostics (an `include:` that does not resolve, an unknown lint)
-    # belong to every target whose files they may govern, and to no other.
-    governing = {
-        f.path: True
-        for f in config.options_files
-        if [p for p in own_paths if _is_under(p, f.short_path.rpartition("/")[0])]
-    }
+    # belong to every target whose files they govern, and to no other.
+    governing = {f.path: True for f in _governing_options(config, own)}
     excluded = {}
     for f in layout.src_files:
         if f.path in own_set or f.path in governing:
@@ -311,7 +327,7 @@ def _analyzer(ctx):
         },
     )
 
-def _analyze(ctx, name, staged, sdk_inputs, resource_set):
+def _analyze(ctx, name, staged, own, sdk_inputs, resource_set):
     """Declares the `dart analyze` action; returns the stamp it writes on success."""
     dart_sdk_info = portable_sdk(ctx)
     stamp = ctx.actions.declare_file(name + ".analyzed")
@@ -319,6 +335,7 @@ def _analyze(ctx, name, staged, sdk_inputs, resource_set):
     args = analyzer.request
     args.add("--dart", dart_sdk_info.dart)
     _add_project(args, staged)
+    _add_governing_options(args, ctx.attr._analysis_config[DartAnalysisConfigInfo], own)
     args.add("--stamp", stamp)
     args.add("--fatal-infos")
     ctx.actions.run(
@@ -348,6 +365,7 @@ def _analyze_against_summaries(ctx, name, inputs, analyzer):
     args.add_all([inputs.project], before_each = "--project", map_each = _project_dir, expand_directories = False)
     args.add("--sdk-summary", inputs.sdk_summary)
     args.add_all(inputs.summaries, before_each = "--summary")
+    _add_governing_options(args, ctx.attr._analysis_config[DartAnalysisConfigInfo], inputs.srcs)
     args.add("--stamp", stamp)
     args.add("--fatal-infos")
     summary_analyzer_action(
@@ -714,7 +732,7 @@ def _dart_analyze_aspect_impl(target, ctx):
                 fail(inputs.error)
             stamp = _analyze_against_summaries(ctx, name, inputs, analyzer)
         else:
-            stamp = _analyze(ctx, name, staged, sdk_inputs, resource_set)
+            stamp = _analyze(ctx, name, staged, own.values(), sdk_inputs, resource_set)
         groups["dart_analyze"] = depset([stamp])
     if NO_FORMAT_TAG not in tags:
         by_version = _format_language_versions(info, own_paths, default_language_version(dart_sdk_info))

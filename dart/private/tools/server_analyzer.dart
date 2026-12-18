@@ -50,11 +50,7 @@ class ServerAnalyzer implements Analyzer {
     required bool fatalInfos,
   }) => _serve(dart, 'analyze', (server) async {
     await server.reanalyze(project);
-    final output = outputOf(server, project, fatalInfos: fatalInfos);
-    // Plugin state is kept in the cache by path, and reused by mtime: a
-    // request that ran plugins leaves the next one a fresh server.
-    if (server.usedPlugins) await _stop('analyzer plugins ran');
-    return output;
+    return outputOf(server, project, fatalInfos: fatalInfos);
   });
 
   @override
@@ -128,8 +124,6 @@ class ServerAnalyzer implements Analyzer {
       host: _host,
       command: command,
       cache: cache,
-      // `dart fix` turns plugins off: they cannot bulk fix.
-      plugins: command != 'fix',
     );
     _note(
       'Started the analysis server for `dart $command` '

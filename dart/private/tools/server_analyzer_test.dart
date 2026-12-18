@@ -286,10 +286,11 @@ void main(List<String> args) {
     expect(Directory('${scratch.path}/worker-1').existsSync(), isFalse);
   });
 
-  test('starts a fresh server after a request that ran plugins', () async {
+  test('never runs or fetches an analyzer plugin', () async {
     final server = analyzer();
-    // A plugin package with nothing to fetch: the server copies it into its
-    // cache and runs it, whether or not it then works.
+    // A legacy plugin package with nothing to fetch, which the server would
+    // copy into its cache and run, and a new-style one it would fetch with
+    // `pub`.
     final plugin = project('plugin', {
       'tools/analyzer_plugin/pubspec.yaml':
           'name: probe_plugin\nenvironment:\n  sdk: ^3.6.0\n',
@@ -297,18 +298,28 @@ void main(List<String> args) {
     });
     final dir = project('a', {
       ...clean,
-      'analysis_options.yaml': 'analyzer:\n  plugins:\n    - probe_plugin\n',
+      'analysis_options.yaml':
+          'analyzer:\n  plugins:\n    - probe_plugin\n'
+          'plugins:\n  probe_new: ^1.0.0\n',
       '.dart_tool/package_config.json':
           '{"configVersion":2,"packages":[{"name":"probe","rootUri":"../",'
           '"packageUri":"lib/","languageVersion":"3.10"},'
           '{"name":"probe_plugin","rootUri":"${Uri.directory(plugin)}",'
           '"packageUri":"lib/","languageVersion":"3.10"}]}\n',
     });
-    await server.analyze(dart, dir, fatalInfos: true);
-    expect(server.serverPid, isNull);
-    expect(notes.last, contains('plugins'));
-    await analyze(server, project('b', clean));
-    expect(notes.where((n) => n.startsWith('Started')), hasLength(2));
+    final out = await server.analyze(dart, dir, fatalInfos: true);
+    expect(
+      Directory('${scratch.path}/worker-1/.plugin_manager').existsSync(),
+      isFalse,
+    );
+    // Only the options' own warning that legacy plugins are deprecated: no
+    // error of a plugin that could not be fetched or run.
+    final reported = (exitCode: out.exitCode, stdout: out.stdout.trim());
+    expect(reported.stdout, contains('analysis_options_deprecated_plugins'));
+    expect(reported.stdout, endsWith('1 issue found.'));
+    expect(out.stderr, isEmpty);
+    expect(reported, await dartAnalyze(dir));
+    expect(notes.where((n) => n.startsWith('Started')), hasLength(1));
   });
 
   test('fixes each request as a fresh `dart fix` does', () async {

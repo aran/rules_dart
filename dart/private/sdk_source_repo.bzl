@@ -314,6 +314,7 @@ _SUMMARY_ANALYZER_SRCS = [
     "context.dart",
     "doc_imports.dart",
     "guards.dart",
+    "plugins.dart",
     "report.dart",
     "summarize.dart",
 ]

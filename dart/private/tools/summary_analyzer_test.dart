@@ -78,8 +78,9 @@ Future<String> summarize(
 /// Analyzes [dir] against [summaries].
 Future<({int exitCode, String output, bool stamped})> analyze(
   Directory dir,
-  List<String> summaries,
-) async {
+  List<String> summaries, {
+  List<String> governing = const [],
+}) async {
   final stamp = '${dir.path}.stamp';
   final result = await runTool([
     'analyze',
@@ -88,6 +89,7 @@ Future<({int exitCode, String output, bool stamped})> analyze(
     '--sdk-summary',
     sdkSummary,
     for (final s in summaries) ...['--summary', s],
+    for (final g in governing) ...['--governing-options', g],
     '--stamp',
     stamp,
     '--fatal-infos',
@@ -463,17 +465,39 @@ int two() => one() + 1;
     );
   });
 
-  test('refuses analyzer plugins', () async {
-    final app = project(
-      'app',
-      {'app/lib/app.dart': 'int a = 1;\n'},
-      packages: ['app'],
-      options: 'analyzer:\n  plugins:\n    - some_plugin\n',
-    );
-    final result = await analyze(app, []);
-    expect(result.exitCode, isNot(0));
-    expect(result.output, allOf(contains('some_plugin'), contains(flag)));
-  });
+  test(
+    'refuses options that enable an analyzer plugin, as from source',
+    () async {
+      final app = project(
+        'app',
+        {
+          'app/lib/app.dart': 'int a = 1;\n',
+          'app/analysis_options.yaml':
+              'analyzer:\n  plugins:\n    - some_plugin\n',
+        },
+        packages: ['app'],
+      );
+      final result = await analyze(
+        app,
+        [],
+        governing: ['app/analysis_options.yaml'],
+      );
+      expect(result.exitCode, 4);
+      expect(result.stamped, isFalse);
+      // `plugins.dart`'s refusal, which `plugins_test` pins, and nothing else:
+      // the flag turning summaries off would not help.
+      expect(
+        result.output,
+        allOf(
+          startsWith(
+            'app/analysis_options.yaml enables the legacy analyzer plugin '
+            '`some_plugin`',
+          ),
+          isNot(contains(flag)),
+        ),
+      );
+    },
+  );
 
   test('refuses a file whose library a summary holds, naming it', () async {
     final summary = await dep();

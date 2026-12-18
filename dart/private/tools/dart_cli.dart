@@ -21,6 +21,8 @@ class DartCli implements Analyzer {
     await _run(dart, [
       'analyze',
       if (fatalInfos) '--fatal-infos',
+      // As the analysis server is started (`analysis_server.dart`).
+      '--no-plugins',
       '--cache=${_cache.absolute.path}',
       project,
     ]),

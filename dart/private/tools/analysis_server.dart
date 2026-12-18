@@ -52,12 +52,15 @@ class AnalysisServer {
   /// names it), caching in [cache].
   ///
   /// [cache] is emptied first, and removed when the server ends.
+  ///
+  /// Analyzer plugins are off, as `dart fix` has them: the server would fetch
+  /// a plugin with `pub` and run it, neither of which an action may do
+  /// (`summary_analyzer/plugins.dart`).
   static Future<AnalysisServer> start(
     String dart, {
     required String host,
     required String command,
     required String cache,
-    bool plugins = true,
   }) async {
     final sdk = File(dart).absolute.parent.parent.path;
     final cacheDir = Directory(cache).absolute;
@@ -75,7 +78,7 @@ class AnalysisServer {
       '--disable-silent-analysis-exceptions',
       '--sdk',
       sdk,
-      if (!plugins) '--no-plugins',
+      '--no-plugins',
     ]);
     final server = AnalysisServer._(process, cacheDir);
     try {
@@ -123,13 +126,6 @@ class AnalysisServer {
 
   /// Whether the server reported an error of its own.
   var serverError = false;
-
-  /// Whether analyzer plugins ran: they keep state in [cache] by path, as
-  /// the generated package and snapshot of each plugin set.
-  bool get usedPlugins {
-    final plugins = Directory('${cache.path}/.plugin_manager');
-    return plugins.existsSync() && plugins.listSync().isNotEmpty;
-  }
 
   /// Sends [method] and returns its result, or fails with [ServerExited] if
   /// the server has exited.

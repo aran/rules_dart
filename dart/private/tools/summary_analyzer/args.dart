@@ -28,8 +28,11 @@ class Args {
 
   static const _flagNames = {'fatal-infos'};
 
+  /// Options whose values are workspace paths, kept as given.
+  static const _workspacePaths = {'governing-options'};
+
   /// The options of [args], each value a path made absolute against the
-  /// current directory.
+  /// current directory, but a workspace path.
   factory Args.parse(Iterable<String> args) {
     final values = <String, List<String>>{};
     final flags = <String>{};
@@ -44,7 +47,13 @@ class Args {
       }
       if (++i == list.length) throw ArgsException('`$arg` needs a value');
       final value = list[i];
-      values.putIfAbsent(name, () => []).add(p.normalize(p.absolute(value)));
+      values
+          .putIfAbsent(name, () => [])
+          .add(
+            _workspacePaths.contains(name)
+                ? value
+                : p.normalize(p.absolute(value)),
+          );
     }
     return Args._(values, flags);
   }

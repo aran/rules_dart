@@ -7,7 +7,8 @@
 //   summary_analyzer summarize --project <dir> --sdk-summary <file>
 //       [--summary <file>]... --out <file>
 //   summary_analyzer analyze --project <dir> --sdk-summary <file>
-//       [--summary <file>]... --stamp <file> [--fatal-infos]
+//       [--summary <file>]... [--governing-options <path>]... --stamp <file>
+//       [--fatal-infos]
 //
 // Arguments may come in an `@file`, one per line. With `--persistent_worker`,
 // it serves Bazel's worker protocol, every request a command line of its own

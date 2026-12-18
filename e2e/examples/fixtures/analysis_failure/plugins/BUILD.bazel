@@ -1,0 +1,14 @@
+load("@rules_dart//dart:defs.bzl", "dart_analysis_config")
+
+# The options of `legacy/`, `legacy/overridden/` and `new_style/`, apart from
+# the workspace's `//:analysis_config`, so that only the builds CI names this
+# config in (`--@rules_dart//dart:analysis_config`) see options enabling a
+# plugin.
+dart_analysis_config(
+    name = "config",
+    options = [
+        "//fixtures/analysis_failure/plugins/legacy:options",
+        "//fixtures/analysis_failure/plugins/legacy/overridden:options",
+        "//fixtures/analysis_failure/plugins/new_style:options",
+    ],
+)

@@ -1,0 +1,15 @@
+load("@rules_dart//dart:defs.bzl", "dart_analysis_options", "dart_library")
+
+# Expected green: the options of `legacy/` enable a legacy analyzer plugin,
+# but these, nearer, enable none and govern every file here, so analysis runs.
+dart_library(
+    name = "overridden",
+    srcs = ["lib/overridden.dart"],
+    tags = ["manual"],
+)
+
+dart_analysis_options(
+    name = "options",
+    src = "analysis_options.yaml",
+    visibility = ["//fixtures/analysis_failure/plugins:__pkg__"],
+)

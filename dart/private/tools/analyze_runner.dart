@@ -7,6 +7,7 @@
 import 'dart:io';
 
 import 'analyzer.dart';
+import 'summary_analyzer/plugins.dart';
 
 Future<void> main(List<String> args) => runAnalysisAction(args, analyze);
 
@@ -16,6 +17,7 @@ Future<Result> analyze(List<String> args, Analyzers analyzers) async {
   String? host;
   String? project;
   String? stamp;
+  final governing = <String>[];
   var fatalInfos = false;
   for (var i = 0; i < args.length; i++) {
     switch (args[i]) {
@@ -27,6 +29,8 @@ Future<Result> analyze(List<String> args, Analyzers analyzers) async {
         project = args[++i];
       case '--stamp':
         stamp = args[++i];
+      case '--governing-options':
+        governing.add(args[++i]);
       case '--fatal-infos':
         fatalInfos = true;
       default:
@@ -43,6 +47,9 @@ Future<Result> analyze(List<String> args, Analyzers analyzers) async {
     );
   }
 
+  if (pluginRefusal(project, governing) case final refusal?) {
+    return (exitCode: 4, output: refusal);
+  }
   final result = await analyzers(
     host: host,
     cache: '$stamp.cache',

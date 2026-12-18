@@ -1990,6 +1990,14 @@ judges the code against the version the package compiles at.
 `// ignore:` comments and `analyzer: errors:` settings work as in an IDE. To skip
 a whole target, tag it `no-dart-analyze`.
 
+Analyzer plugins don't run. A plugin is fetched with `pub` and runs as a
+program of its own, which a build action can't do, and without it the analysis
+would report less than the options ask for. So the analysis fails for a target
+whose options enable one, including through an `include:`. Legacy plugins,
+under `analyzer: plugins:`, are deprecated since Dart 3.13.2 and not supported.
+Plugins under a top-level `plugins:` are not supported yet. Remove the plugin
+from the options, or tag the targets they govern `no-dart-analyze`.
+
 ### Analysis against summaries
 
 Each target is analyzed against analyzer summaries of its dependencies, not
@@ -2037,10 +2045,9 @@ reason and the flag that turns summaries off:
   dependency ("'x' refers to a public property", "the error is in the field
   initializer of 'E'") loses its location or is left out. The diagnostic itself
   is reported as it would be.
-- **Plugins and data-driven fixes.** Analyzer plugins and validation of
-  `lib/fix_data.yaml` run only in the analysis server, which can't read
-  summaries. A target whose options enable a plugin, or whose package has a
-  `lib/fix_data.yaml`, fails.
+- **Data-driven fixes.** Validation of `lib/fix_data.yaml` runs only in the
+  analysis server, which can't read summaries. A target whose package has a
+  `lib/fix_data.yaml` fails.
 
 The list comes from comparing analysis from summaries with analysis from source
 over this repository, its examples, a corpus of pub packages and the analyzer's

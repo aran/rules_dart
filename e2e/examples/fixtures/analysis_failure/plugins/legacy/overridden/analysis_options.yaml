@@ -1,0 +1,5 @@
+# Nearer than `legacy/analysis_options.yaml`, and enabling no plugin, so it
+# alone governs the files below here.
+linter:
+  rules:
+    - avoid_print

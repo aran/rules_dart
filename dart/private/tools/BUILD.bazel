@@ -95,11 +95,14 @@ exports_files(
 
 dart_binary(
     name = "analyze_runner",
-    srcs = _ANALYZER_SRCS,
+    srcs = _ANALYZER_SRCS + ["summary_analyzer/plugins.dart"],
     compile_mode = "exe",
     main = "analyze_runner.dart",
     visibility = ["//dart:__subpackages__"],
-    deps = ["@ext_pub_deps//:bazel_worker"],
+    deps = [
+        "@ext_pub_deps//:bazel_worker",
+        "@ext_pub_deps//:yaml",
+    ],
 )
 
 dart_binary(
@@ -508,6 +511,17 @@ dart_test(
 )
 
 dart_test(
+    name = "plugins_test",
+    size = "small",
+    srcs = ["summary_analyzer/plugins.dart"],
+    main = "plugins_test.dart",
+    deps = [
+        "@ext_pub_deps//:test",
+        "@ext_pub_deps//:yaml",
+    ],
+)
+
+dart_test(
     name = "server_analyzer_test",
     size = "medium",
     srcs = _ANALYZER_SRCS,
@@ -622,6 +636,7 @@ _SUMMARY_ANALYZER_SRCS = [
     "summary_analyzer/context.dart",
     "summary_analyzer/doc_imports.dart",
     "summary_analyzer/guards.dart",
+    "summary_analyzer/plugins.dart",
     "summary_analyzer/report.dart",
     "summary_analyzer/summarize.dart",
 ]
