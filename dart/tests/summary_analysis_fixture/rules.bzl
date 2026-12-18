@@ -64,14 +64,33 @@ resolve_aspect = aspect(
     toolchains = COPY_TO_DIRECTORY_TOOLCHAINS,
 )
 
+_SUMMARIES = str(Label("//dart:analysis_summaries"))
+
+def _summaries_transition_impl(_settings, attr):
+    return {_SUMMARIES: attr.summaries}
+
+# Builds `target` with analysis against summaries as `summaries` says,
+# whatever the command line says.
+_summaries_transition = transition(
+    implementation = _summaries_transition_impl,
+    inputs = [],
+    outputs = [_SUMMARIES],
+)
+
 def _resolution_impl(ctx):
-    info = ctx.attr.target[ResolvedInfo]
+    info = ctx.attr.target[0][ResolvedInfo]
     return [info, DefaultInfo(files = depset([info.own] if info.own else []))]
 
 # The resolutions of `target`'s own files.
 resolution = rule(
     implementation = _resolution_impl,
-    attrs = {"target": attr.label(mandatory = True, aspects = [resolve_aspect])},
+    attrs = {
+        "summaries": attr.bool(
+            default = True,
+            doc = "Whether `target` is built with analysis against summaries (`//dart:analysis_summaries`).",
+        ),
+        "target": attr.label(mandatory = True, aspects = [resolve_aspect], cfg = _summaries_transition),
+    },
 )
 
 def _refused_without_summaries_test_impl(ctx):
@@ -86,10 +105,7 @@ def _refused_without_summaries_test_impl(ctx):
     return analysistest.end(env)
 
 # With summaries off, the inputs say why there are none, naming the flag.
-refused_without_summaries_test = analysistest.make(
-    _refused_without_summaries_test_impl,
-    config_settings = {str(Label("//dart:analysis_summaries")): False},
-)
+refused_without_summaries_test = analysistest.make(_refused_without_summaries_test_impl)
 
 def _no_inputs_test_impl(ctx):
     env = analysistest.begin(ctx)

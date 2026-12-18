@@ -48,6 +48,7 @@ no_inputs_test(
 
 resolution(
     name = "app_resolution_without_summaries",
+    summaries = False,
     tags = ["manual"],
     target = "//dart/tests/summary_analysis_fixture/app",
 )
