@@ -186,9 +186,10 @@ dart_sdk_error(
 )
 """.format(name = name, message = json.encode(message))
 
-# What `@rules_dart//dart:analyzer` fails with when the source its library is
-# built from cannot be had, the summary analyzer's reason following.
-ANALYZER_LIBRARY_UNAVAILABLE = "`@rules_dart//dart:analyzer` is built from the same source as the summary analyzer, which cannot be had:\n%s"
+# What `@rules_dart//dart:analyzer` and the SDK's other analyzer packages fail
+# with when the source they are built from cannot be had, the summary
+# analyzer's reason following.
+ANALYZER_LIBRARY_UNAVAILABLE = "`@rules_dart//dart:analyzer`, `:analysis_server_plugin` and `:analyzer_plugin` are built from the same source as the summary analyzer, which cannot be had:\n%s"
 
 def sdk_tool_error_target(name, message):
     """A tool that fails the build with `message` when it is built, as BUILD text.
@@ -238,15 +239,15 @@ def sdk_tool_toolchains(version, tools, prefix = ""):
         else:
             labels[tool] = "@%s//:%s" % (part["repo"], target)
 
-    # Only `@rules_dart//dart:analyzer` resolves the library's toolchain, so
-    # it fails when analyzed.
+    # Only the SDK's analyzer packages (`@rules_dart//dart:analyzer`) resolve
+    # the library toolchain, so they fail when analyzed.
     part = tools["analyzer"]
     if "error" in part:
         name = prefix + "analyzer_library_unavailable"
         content += sdk_error_target(name, ANALYZER_LIBRARY_UNAVAILABLE % part["error"])
         labels["analyzer_library"] = ":" + name
     else:
-        labels["analyzer_library"] = "@%s//analyzer" % part["repo"]
+        labels["analyzer_library"] = "@%s//:packages" % part["repo"]
     return content + """
 dart_outline_toolchain(
     name = "{prefix}outline",
@@ -270,7 +271,7 @@ dart_analyzer_toolchain(
 
 dart_analyzer_library_toolchain(
     name = "{prefix}analyzer_library",
-    library = "{analyzer_library}",
+    packages = "{analyzer_library}",
     version = "{version}",
     visibility = ["//visibility:public"],
 )

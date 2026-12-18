@@ -1,6 +1,6 @@
 """This module implements the Dart SDK toolchain rule."""
 
-load("//dart:providers.bzl", "DartInfo")
+load("//dart/private:analyzer_library.bzl", "DartSdkAnalyzerPackagesInfo")
 load("//dart/private:runtime.bzl", "dart_tool_reset")
 load("//dart/private:toolchain_selection.bzl", "aot_snapshot_needs_runtime")
 load("//dart/private:toolchains_repo.bzl", "SDK_CACHE_DIR")
@@ -349,34 +349,35 @@ Dart SDK registers one built from that SDK's `pkg/analyzer` and `pkg/linter`
 
 def _dart_analyzer_library_toolchain_impl(ctx):
     return [platform_common.ToolchainInfo(
-        library = ctx.attr.library,
+        packages = ctx.attr.packages[DartSdkAnalyzerPackagesInfo],
         version = ctx.attr.version,
     )]
 
 dart_analyzer_library_toolchain = rule(
     implementation = _dart_analyzer_library_toolchain_impl,
     attrs = {
-        "library": attr.label(
-            doc = "`package:analyzer` built from the source of the SDK `version` names: the `//analyzer` of the `dart_analyzer_source` repository whose `:summary_analyzer` is that SDK's `dart_analyzer_toolchain`'s `tool`.",
+        "packages": attr.label(
+            doc = "The analyzer packages built from the source of the SDK `version` names: the `:packages` of the `dart_analyzer_source` repository whose `:summary_analyzer` is that SDK's `dart_analyzer_toolchain`'s `tool`.",
             mandatory = True,
-            providers = [DartInfo],
+            providers = [DartSdkAnalyzerPackagesInfo],
         ),
         "version": attr.string(
-            doc = "The version of the Dart SDK whose `pkg/analyzer` `library` is: the `version` of the `dart_toolchain` whose summaries a program built on it reads.",
+            doc = "The version of the Dart SDK whose `pkg/` `packages` are: the `version` of the `dart_toolchain` whose summaries a program built on them reads.",
             mandatory = True,
         ),
     },
-    doc = """`package:analyzer` of one Dart SDK, for programs that read its analyzer summaries: a toolchain of type `@rules_dart//dart:analyzer_library_toolchain_type`.
+    doc = """The analyzer packages of one Dart SDK, for programs that read its analyzer summaries and for analyzer plugins: a toolchain of type `@rules_dart//dart:analyzer_library_toolchain_type`.
 
-`@rules_dart//dart:analyzer` is the library of the toolchain that resolves. A
-summary is read only by the analyzer that wrote it, the summary analyzer of
-the SDK's `dart_analyzer_toolchain`, so a program that reads summaries (an
-aspect's tool analyzing a target's own files against its dependencies') is built
-on the same SDK source. This is a toolchain of its own, not an attribute of
-`dart_analyzer_toolchain`: every library's summary is written by the summary
-analyzer, the analyzer's own among them, so a toolchain holding both the
-summary analyzer and the library it summarizes would depend on itself. The
-`dart` extension registers one beside each analyzer toolchain. A rule set
-registering a `dart_analyzer_toolchain` registers one of these too, of the
-same `dart_analyzer_source`.""",
+`@rules_dart//dart:analyzer`, `:analysis_server_plugin` and `:analyzer_plugin`
+are the packages of the toolchain that resolves. A summary is read only by the
+analyzer that wrote it, the summary analyzer of the SDK's
+`dart_analyzer_toolchain`, so a program that reads summaries (an aspect's tool
+analyzing a target's own files against its dependencies', an analyzer plugin
+`dart_analyze` runs) is built on the same SDK source. This is a toolchain of
+its own, not an attribute of `dart_analyzer_toolchain`: every library's summary
+is written by the summary analyzer, the analyzer's own among them, so a
+toolchain holding both the summary analyzer and the library it summarizes
+would depend on itself. The `dart` extension registers one beside each
+analyzer toolchain. A rule set registering a `dart_analyzer_toolchain`
+registers one of these too, of the same `dart_analyzer_source`.""",
 )

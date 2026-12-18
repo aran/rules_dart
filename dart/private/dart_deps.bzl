@@ -8,8 +8,8 @@ attribute that is not a tool, plus the toolchains a rule lists in
 `DART_TOOLCHAIN_TYPES_ATTR`, and picks the dependencies out by
 `DartInfo.deps`, what the rule passed to `dart_info()`. A target reached that
 has no `DartInfo` (a toolchain, or an executable-like wrapper
-with only `DartAnalyzableInfo`) hands on the libraries it holds, one hop, in its
-provider's `exported`.
+with only `DartAnalyzableInfo`) hands on the libraries it holds, through any
+targets between that are not libraries either, in its provider's `exported`.
 """
 
 load("//dart:providers.bzl", "DartInfo")
@@ -62,9 +62,27 @@ def reached_targets(ctx, provider):
             reached.append(toolchain)
     return reached
 
-def exported_libraries(reached):
-    """For a target that is not a library: the libraries it holds, by label."""
-    return {dep.label: dep for dep in reached if DartInfo in dep}
+def exported_libraries(reached, provider):
+    """For a target that is not a library: the libraries it holds, by label.
+
+    Those it reaches, and those each target it reaches that is not a library
+    holds in turn: a toolchain may hold its libraries through a target
+    bundling them (`dart_sdk_analyzer_packages`).
+
+    Args:
+      reached: `reached_targets(ctx, provider)`.
+      provider: The aspect's provider, whose `exported` a non-library carries.
+
+    Returns:
+      Dict of label to the library Target.
+    """
+    exported = {}
+    for dep in reached:
+        if DartInfo in dep:
+            exported[dep.label] = dep
+        else:
+            exported.update(getattr(dep[provider], "exported", {}))
+    return exported
 
 def forwarded_library(info, reached, provider):
     """The dependency whose `DartInfo` this target passes on unchanged, or `None`.

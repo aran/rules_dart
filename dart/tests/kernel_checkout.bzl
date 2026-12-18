@@ -1,8 +1,8 @@
 """A Dart SDK source checkout for the tests of `dart_kernel_source(path = ...)` and `dart_analyzer_source(path = ...)`.
 
-`kernel_checkout_files` extracts the pinned release's `pkg/kernel`,
-`pkg/analyzer`, `pkg/linter` and `pkg/_fe_analyzer_shared` into the layout of
-a checkout (`pkg/<package>`). The `kernel_checkout` extension declares
+`kernel_checkout_files` extracts the pinned release's `pkg/kernel` and the
+packages `dart_analyzer_source` serves into the layout of a checkout
+(`pkg/<package>`). The `kernel_checkout` extension declares
 `@kernel_checkout_source` and `@analyzer_checkout_source`, a
 `dart_kernel_source` and a `dart_analyzer_source` on that directory: `path` is
 an absolute path, which only a repository's location gives.
@@ -26,7 +26,7 @@ def _files_impl(rctx):
     archive = "sdk.tar.gz"
     url = "https://github.com/dart-lang/sdk/archive/refs/tags/%s.tar.gz" % _VERSION
     rctx.download(url = url, output = archive, sha256 = pinned_sha256(url, SOURCE_VERSIONS[_VERSION]))
-    for package in ["kernel", "analyzer", "linter", "_fe_analyzer_shared"]:
+    for package in ["kernel", "analyzer", "linter", "_fe_analyzer_shared", "analysis_server_plugin", "analyzer_plugin"]:
         rctx.extract(
             archive,
             output = "pkg/" + package,
@@ -38,7 +38,7 @@ def _files_impl(rctx):
 
 kernel_checkout_files = repository_rule(_files_impl)
 
-def _prefixed(helper, name, prefix, field, tool, library = None):
+def _prefixed(helper, name, prefix, field, tool, packages = None):
     def impl(rctx):
         # The caller's own root package, which the helper must leave alone.
         root_build = "filegroup(name = \"root_marker\", srcs = [], visibility = [\"//visibility:public\"])\n"
@@ -47,8 +47,8 @@ def _prefixed(helper, name, prefix, field, tool, library = None):
         result = helper(rctx, rctx.attr.path, prefix)
         if getattr(result, field) != "//%s:%s" % (prefix, tool):
             fail("%s returned %s" % (name, getattr(result, field)))
-        if library and result.analyzer != "//%s/%s" % (prefix, library):
-            fail("%s returned the library %s" % (name, result.analyzer))
+        if packages and result.packages != "//%s:%s" % (prefix, packages):
+            fail("%s returned the packages %s" % (name, result.packages))
         if rctx.read("BUILD.bazel") != root_build or rctx.read("caller.txt") != "written by the caller":
             fail("%s changed the caller's files" % name)
         written = sorted([c.basename for c in rctx.path(".").readdir()])
@@ -61,7 +61,7 @@ def _prefixed(helper, name, prefix, field, tool, library = None):
 
 kernel_prefixed_source = _prefixed(fetch_dart_kernel_source, "fetch_dart_kernel_source", "kernel_source", "outline_tool", "outline_tool")
 
-analyzer_prefixed_source = _prefixed(fetch_dart_analyzer_source, "fetch_dart_analyzer_source", "analyzer_source", "summary_analyzer", "summary_analyzer", library = "analyzer")
+analyzer_prefixed_source = _prefixed(fetch_dart_analyzer_source, "fetch_dart_analyzer_source", "analyzer_source", "summary_analyzer", "summary_analyzer", packages = "packages")
 
 def _impl(ctx):
     root = ctx.path(Label("@kernel_checkout_files//:BUILD.bazel")).dirname

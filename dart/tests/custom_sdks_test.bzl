@@ -353,10 +353,11 @@ def _what_an_sdk_lacks_fails_when_used_test_impl(ctx):
     _contains(env, build, 'name = "next-kernel_unavailable",\n    message = "no source"')
     _contains(env, build, '"@rules_dart//dart:is_outline_kernel": ":next-kernel_unavailable"')
 
-    # The analyzer library, which only `@rules_dart//dart:analyzer` resolves,
-    # fails that target's analysis with the same reason.
-    _contains(env, build, 'name = "next-analyzer_library_unavailable",\n    message = "`@rules_dart//dart:analyzer` is built from the same source as the summary analyzer, which cannot be had:\\nno analyzer source"')
-    _contains(env, build, 'name = "next-analyzer_library",\n    library = ":next-analyzer_library_unavailable"')
+    # The analyzer packages, which only `@rules_dart//dart:analyzer` and the
+    # SDK's other analyzer packages resolve, fail their analysis with the
+    # same reason.
+    _contains(env, build, 'name = "next-analyzer_library_unavailable",\n    message = "`@rules_dart//dart:analyzer`, `:analysis_server_plugin` and `:analyzer_plugin` are built from the same source as the summary analyzer, which cannot be had:\\nno analyzer source"')
+    _contains(env, build, 'name = "next-analyzer_library",\n    packages = ":next-analyzer_library_unavailable"')
 
     # On the machine Bazel runs on, the last platform tried, a host the SDK
     # lacks stops the build with the reason.

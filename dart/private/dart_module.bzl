@@ -309,7 +309,7 @@ def _module_aspect_impl(target, ctx):
     # Not a library: hand on the libraries it holds (a toolchain's runtime),
     # one hop, for the library that names them in its `DartInfo.deps`.
     if DartInfo not in target:
-        return [DartModuleInfo(modules = depset(), outlines = depset(), manifests = depset(), exported = exported_libraries(reached), defines = defines)]
+        return [DartModuleInfo(modules = depset(), outlines = depset(), manifests = depset(), exported = exported_libraries(reached, DartModuleInfo), defines = defines)]
     info = target[DartInfo]
 
     # A target that passes on a dependency's `DartInfo` (`dart_test_package`

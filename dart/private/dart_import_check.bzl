@@ -403,7 +403,7 @@ def dart_import_check_action(ctx, kernel_tool, name, srcs, own, deps, indirect_d
 def _import_check_aspect_impl(target, ctx):
     reached = reached_targets(ctx, DartImportCheckInfo)
     if DartInfo not in target:
-        return [DartImportCheckInfo(stamps = depset(), exported = exported_libraries(reached))]
+        return [DartImportCheckInfo(stamps = depset(), exported = exported_libraries(reached, DartImportCheckInfo))]
     info = target[DartInfo]
     forwarded = forwarded_library(info, reached, DartImportCheckInfo)
     if forwarded != None:

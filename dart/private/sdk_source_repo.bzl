@@ -41,26 +41,39 @@ def dart_source_archive_prefix(version):
     return "sdk-" + (edge_commit(version) or version)
 
 # Each tool built on an SDK's own source: the SDK packages it is built on, with
-# the one they share. Those packages' other dependencies come from
-# `@ext_pub_deps`, rules_dart's own pub packages.
+# the one they share, and the SDK packages its source serves beside it. Those
+# packages' other dependencies come from `@ext_pub_deps`, rules_dart's own pub
+# packages.
 _TOOLS = {
     "kernel": struct(
         packages = ["kernel", "_fe_analyzer_shared"],
+        libraries = [],
         target = "outline_tool",
-        library = None,
         what = "the outline stripper",
         flag = "--@rules_dart//dart:outline_kernel=false",
     ),
     "analyzer": struct(
         packages = ["analyzer", "linter", "_fe_analyzer_shared"],
+        # The analyzer plugin API, for `@rules_dart//dart:analysis_server_plugin`
+        # and `:analyzer_plugin`. A problem with one fails only what uses it.
+        # Each after those it depends on.
+        libraries = ["analyzer_plugin", "analysis_server_plugin"],
         target = "summary_analyzer",
-        # `package:analyzer`, for `@rules_dart//dart:analyzer`: its
-        # `dart_library` is `<prefix>/analyzer`.
-        library = "analyzer",
         what = "the summary analyzer",
         flag = "--@rules_dart//dart:analysis_summaries=false",
     ),
 }
+
+# Where a tool's source repository builds a pub package that reaches one of
+# its packages (`analyzer_plugin`'s `dart_style`, on `analyzer`): on this SDK's
+# copy, not on the one rules_dart's own pub packages have. A program has one
+# package per name.
+_REBOUND = "pub"
+
+# The target of a tool's package holding every library its source serves
+# (`dart_sdk_analyzer_packages`), which a `dart_analyzer_library_toolchain`
+# names.
+_PACKAGES_TARGET = "packages"
 
 # The version of each package `@ext_pub_deps` has.
 _PUB_VERSIONS = Label("@ext_pub_deps//:versions.json")
@@ -69,22 +82,23 @@ _PUB_VERSIONS = Label("@ext_pub_deps//:versions.json")
 _PUB_SOURCES = Label("@ext_pub_deps//:sources.json")
 
 def source_tool_packages(tool):
-    """The packages under an SDK source's `pkg/` that one tool is built on.
+    """The packages under an SDK source's `pkg/` that one tool is built on, and those it serves.
 
     Args:
         tool: `kernel`, for the outline stripper, or `analyzer`, for the summary
-            analyzer.
+            analyzer and the SDK's analyzer packages.
 
     Returns:
         The packages' names.
     """
-    return _TOOLS[tool].packages
+    return _TOOLS[tool].packages + _TOOLS[tool].libraries
 
 def write_source_tool_unavailable(rctx, tool, problem, prefix = ""):
     """Writes the targets of one tool's source repository as targets failing with `problem`.
 
-    The tool fails the build running it; the library a tool's source serves
-    (the analyzer's `package:analyzer`) fails the build analyzing it.
+    The tool fails the build running it; the libraries a tool's source serves
+    (the analyzer's, `dart_sdk_analyzer_packages`) fail the build analyzing
+    them.
 
     Args:
         rctx: The repository context.
@@ -93,12 +107,10 @@ def write_source_tool_unavailable(rctx, tool, problem, prefix = ""):
         prefix: The directory below the repository root to write into.
     """
     tool = _TOOLS[tool]
-    rctx.file(_join(prefix, "BUILD.bazel"), SDK_ERROR_LOAD + sdk_tool_error_target(tool.target, problem))
-    if tool.library:
-        rctx.file(
-            _join(prefix, tool.library, "BUILD.bazel"),
-            SDK_ERROR_LOAD + sdk_error_target(tool.library, ANALYZER_LIBRARY_UNAVAILABLE % problem),
-        )
+    content = SDK_ERROR_LOAD + sdk_tool_error_target(tool.target, problem)
+    if tool.libraries:
+        content += sdk_error_target(_PACKAGES_TARGET, ANALYZER_LIBRARY_UNAVAILABLE % problem)
+    rctx.file(_join(prefix, "BUILD.bazel"), content)
 
 def _join(prefix, *parts):
     return "/".join(([prefix] if prefix else []) + list(parts))
@@ -126,35 +138,82 @@ def _link_checkout(rctx, caller, path, prefix, packages):
         rctx.symlink(pubspec, _join(prefix, package, "pubspec.yaml"))
         rctx.symlink(sources, _join(prefix, package, "lib"))
 
-def _own_package_reached(rctx, tool, dep, sources):
-    """The package of `tool` that `dep`, one of rules_dart's pub packages, brings in again, if any.
+def _rebound_packages(rctx, tool, deps, sources):
+    """Of rules_dart's pub packages `deps` reach, those reaching one of `tool`'s, each with what it depends on.
 
-    A program has one package per name, and the tool takes these from the SDK.
+    The source repository builds each of these itself (`_write_rebound`), on
+    its own copy of the tool's packages.
     """
-    if dep not in sources:
-        return None
-    graph = dependency_graph(
-        dep,
-        lambda package: read_pubspec_dependencies(rctx, Label(sources[package])),
-        follow = sources,
-    )
-    reached = {name: True for package, deps in graph.items() for name in [package] + deps}
-    clashes = [package for package in tool.packages if package in reached]
-    return clashes[0] if clashes else None
+    own = {p: True for p in tool.packages + tool.libraries}
+    follow = {name: True for name in sources if name not in own}
+    graph = {}
+    for dep in deps:
+        if dep in follow:
+            graph.update(dependency_graph(
+                dep,
+                lambda package: read_pubspec_dependencies(rctx, Label(sources[package])),
+                follow = follow,
+            ))
+    reaching = {}
 
-def _read_packages(rctx, tool, prefix, sdk):
-    """Reads the pubspecs of a tool's packages.
+    # A package reaches the tool's when one it depends on does: settled once
+    # no pass adds any.
+    for _ in range(len(graph) + 1):
+        added = [
+            package
+            for package, its in graph.items()
+            if package not in reaching and [d for d in its if d in own or d in reaching]
+        ]
+        if not added:
+            break
+        for package in added:
+            reaching[package] = graph[package]
+    return reaching
+
+def _package_problem(rctx, tool, package, prefix, available):
+    """Reads one of a tool's packages' pubspec.
 
     Returns:
-        Each package's pubspec and None, or None and why the tool cannot be built.
+        Its pubspec and None, or None and what stops it being built.
+    """
+    read = read_pubspec(
+        rctx,
+        package,
+        pubspec = _join(prefix, package, "pubspec.yaml"),
+        locked_versions = {name: version for name, version in available.items() if version},
+    )
+    if read.error:
+        return None, read.error
+    for dep in read.pubspec.dependencies:
+        if dep in tool.packages or dep in tool.libraries:
+            continue
+        if dep not in available:
+            return None, "its pkg/%s depends on `%s`, which rules_dart's own pub packages do not include." % (package, dep)
+        if dep in read.pubspec.unsatisfied:
+            return None, "its pkg/%s needs `%s` %s, and rules_dart's own pub packages have %s." % (
+                package,
+                dep,
+                read.pubspec.unsatisfied[dep],
+                available[dep],
+            )
+    return read.pubspec, None
+
+def _read_packages(rctx, tool, prefix, sdk):
+    """Reads the pubspecs of a tool's packages and of the libraries its source serves.
+
+    Returns:
+        A struct: `pubspecs`, each buildable package's pubspec; `unavailable`,
+        each library that cannot be built, with why; `rebound`, each pub
+        package to build here (`_rebound_packages`); and `problem`, why the
+        tool cannot be built, or None.
     """
 
-    def problem(detail):
-        return None, """\
+    def problem(what, detail):
+        return """\
 Dart SDK "{sdk}" cannot build {what}: {detail}
 Use a rules_dart whose own pub packages suit this SDK, or build without it: {flag}.""".format(
             sdk = sdk,
-            what = tool.what,
+            what = what,
             detail = detail,
             flag = tool.flag,
         )
@@ -164,39 +223,61 @@ Use a rules_dart whose own pub packages suit this SDK, or build without it: {fla
     sources = json.decode(rctx.read(_PUB_SOURCES))
     pubspecs = {}
     for package in tool.packages:
-        read = read_pubspec(
-            rctx,
-            package,
-            pubspec = _join(prefix, package, "pubspec.yaml"),
-            locked_versions = {name: version for name, version in available.items() if version},
-        )
-        if read.error:
-            return problem(read.error)
-        for dep in read.pubspec.dependencies:
-            if dep in tool.packages:
-                continue
-            if dep not in available:
-                return problem("its pkg/%s depends on `%s`, which rules_dart's own pub packages do not include." % (package, dep))
-            if dep in read.pubspec.unsatisfied:
-                return problem("its pkg/%s needs `%s` %s, and rules_dart's own pub packages have %s." % (
-                    package,
-                    dep,
-                    read.pubspec.unsatisfied[dep],
-                    available[dep],
-                ))
-            own = _own_package_reached(rctx, tool, dep, sources)
-            if own:
-                return problem("its pkg/%s depends on `%s`, which brings in rules_dart's own `%s`, and this SDK's source supplies that package too." % (package, dep, own))
-        pubspecs[package] = read.pubspec
-    return pubspecs, None
+        pubspec, detail = _package_problem(rctx, tool, package, prefix, available)
+        if detail:
+            return struct(pubspecs = None, unavailable = None, rebound = None, problem = problem(tool.what, detail))
+        pubspecs[package] = pubspec
 
-def _write_packages(rctx, tool, prefix, pubspecs, build_prelude):
+    # A library depending on one that cannot be built cannot be either, so
+    # each is read after those it depends on.
+    unavailable = {}
+    for package in tool.libraries:
+        pubspec, detail = _package_problem(rctx, tool, package, prefix, available)
+        if not detail:
+            missing = [dep for dep in pubspec.dependencies if dep in unavailable or (dep in tool.libraries and dep not in pubspecs)]
+            if missing:
+                detail = "its pkg/%s depends on `%s`, which cannot be built either." % (package, missing[0])
+        if detail:
+            unavailable[package] = problem("`package:%s`" % package, detail)
+        else:
+            pubspecs[package] = pubspec
+    rebound = _rebound_packages(rctx, tool, [d for p in pubspecs.values() for d in p.dependencies], sources)
+    return struct(pubspecs = pubspecs, unavailable = unavailable, rebound = rebound, problem = None)
+
+def _dep_label(tool, prefix, rebound, dep):
+    if dep in tool.packages or dep in tool.libraries:
+        return "//" + _join(prefix, dep)
+    if dep in rebound:
+        return "//" + _join(prefix, _REBOUND, dep)
+    return str(Label("@ext_pub_deps//:" + dep))
+
+def _write_rebound(rctx, tool, prefix, rebound, build_prelude):
+    """Writes the library of each of `rebound`, rules_dart's pub package, on this source's packages."""
+    sources = json.decode(rctx.read(_PUB_SOURCES))
+    for package, deps in rebound.items():
+        rctx.file(_join(prefix, _REBOUND, package, "BUILD.bazel"), """# Generated by dart/private/sdk_source_repo.bzl
+{build_prelude}load("{bzl}", "pub_library")
+
+# rules_dart's pub package `{package}`, built on this SDK's own packages.
+pub_library(
+    name = "{package}",
+    members = ["{member}"],
+    visibility = ["//visibility:public"],
+    deps = {deps},
+)
+""".format(
+            build_prelude = build_prelude,
+            bzl = str(Label("//dart/pub:pub_library.bzl")),
+            package = package,
+            member = str(Label(sources[package]).same_package_label(package)),
+            deps = json.encode([_dep_label(tool, prefix, rebound, d) for d in deps]),
+        ))
+
+def _write_packages(rctx, tool, prefix, pubspecs, rebound, build_prelude):
     """Writes a `dart_library` for each of a tool's packages under `prefix`."""
+    _write_rebound(rctx, tool, prefix, rebound, build_prelude)
     for package, pubspec in pubspecs.items():
-        deps = [
-            "//" + _join(prefix, dep) if dep in tool.packages else str(Label("@ext_pub_deps//:" + dep))
-            for dep in pubspec.dependencies
-        ]
+        deps = [_dep_label(tool, prefix, rebound, dep) for dep in pubspec.dependencies]
         rctx.file(_join(prefix, package, "BUILD.bazel"), """# Generated by dart/private/sdk_source_repo.bzl
 {build_prelude}load("{defs}", "dart_library", "dart_package_metadata")
 
@@ -204,6 +285,7 @@ dart_package_metadata(
     name = "pubspec-metadata",
     package_name = "{package}",
     language_version = "{language_version}",
+    version = "{version}",
 )
 
 dart_library(
@@ -218,6 +300,7 @@ dart_library(
             defs = str(Label("//dart:defs.bzl")),
             package = package,
             language_version = pubspec.language_version,
+            version = pubspec.fields.get("version") or "",
             deps = json.encode(deps),
         ))
 
@@ -231,13 +314,35 @@ def _write_tool(rctx, name, prefix, sdk, build_prelude, build_file):
         The label of the tool, relative to the repository.
     """
     tool = _TOOLS[name]
-    pubspecs, problem = _read_packages(rctx, tool, prefix, sdk)
-    if problem:
-        write_source_tool_unavailable(rctx, name, problem, prefix)
+    read = _read_packages(rctx, tool, prefix, sdk)
+    if read.problem:
+        write_source_tool_unavailable(rctx, name, read.problem, prefix)
     else:
-        _write_packages(rctx, tool, prefix, pubspecs, build_prelude)
-        rctx.file(_join(prefix, "BUILD.bazel"), build_file())
+        _write_packages(rctx, tool, prefix, read.pubspecs, read.rebound, build_prelude)
+        content = build_file()
+        if tool.libraries:
+            content += _packages_build(prefix, tool, read.unavailable)
+        rctx.file(_join(prefix, "BUILD.bazel"), content)
     return "//%s:%s" % (prefix, tool.target)
+
+def _packages_build(prefix, tool, unavailable):
+    return """
+load("{bzl}", "dart_sdk_analyzer_packages")
+
+# Every package this SDK's source serves: the `packages` of its
+# `dart_analyzer_library_toolchain`.
+dart_sdk_analyzer_packages(
+    name = "{name}",
+    packages = {packages},
+    unavailable = {unavailable},
+    visibility = ["//visibility:public"],
+)
+""".format(
+        bzl = str(Label("//dart/private:analyzer_library.bzl")),
+        name = _PACKAGES_TARGET,
+        packages = json.encode(["//" + _join(prefix, p) for p in tool.packages + tool.libraries if p not in unavailable]),
+        unavailable = json.encode(unavailable),
+    )
 
 def _outline_tool_build(prefix):
     return """# Generated by dart/private/sdk_source_repo.bzl
@@ -349,21 +454,25 @@ dart_binary(
     )
 
 def fetch_dart_analyzer_source(rctx, path, prefix = "", sdk = "", build_prelude = ""):
-    """Serves a Dart SDK checkout's `pkg/analyzer` and `pkg/linter` and builds the summary analyzer on them.
+    """Serves a Dart SDK checkout's analyzer packages and builds the summary analyzer on them.
 
     The body of `dart_analyzer_source(path = ...)`, for a repository rule that
     already reads the checkout, as `fetch_dart_kernel_source` is. It links the
-    checkout's `pkg/analyzer`, `pkg/linter` and `pkg/_fe_analyzer_shared`
-    (pubspec and `lib/`) unmodified, watches them, and writes a `dart_library`
-    for each and `:summary_analyzer`, built on them, below `prefix`. What
-    stops it being built fails building it, as for `fetch_dart_kernel_source`,
-    and fails analyzing `<prefix>/analyzer`:
+    checkout's `pkg/analyzer`, `pkg/linter`, `pkg/_fe_analyzer_shared`,
+    `pkg/analysis_server_plugin` and `pkg/analyzer_plugin` (pubspec and `lib/`)
+    unmodified, watches them, and writes a `dart_library` for each, and
+    `:summary_analyzer`, built on the first three, below `prefix`. What stops
+    the analyzer being built fails building it, as for
+    `fetch_dart_kernel_source`, and fails analyzing `:packages`; what stops one
+    of the last two being built fails only what uses that package:
 
-    - `<prefix>/analyzer`, `<prefix>/linter` and `<prefix>/_fe_analyzer_shared`.
-      `<prefix>/analyzer` is the `library` of the SDK's
-      `dart_analyzer_library_toolchain`, which `@rules_dart//dart:analyzer`
-      passes on to programs that read the summaries the analyzer writes.
-    - `<prefix>/BUILD.bazel`: the package holding `:summary_analyzer`.
+    - `<prefix>/<package>` for each package.
+    - `<prefix>/BUILD.bazel`: the package holding `:summary_analyzer` and
+      `:packages`, every package of the SDK's analyzer, which is the
+      `packages` of the SDK's `dart_analyzer_library_toolchain`. That passes
+      them on as `@rules_dart//dart:analyzer`, `:analysis_server_plugin` and
+      `:analyzer_plugin`, to programs that read the summaries the analyzer
+      writes and to analyzer plugins.
 
     The caller must not mark itself reproducible. The checkout must be the
     source of the SDK whose analysis the analyzer stands in for: that is the
@@ -383,14 +492,14 @@ def fetch_dart_analyzer_source(rctx, path, prefix = "", sdk = "", build_prelude 
       calling repository: `//analyzer_source:summary_analyzer` for that
       prefix, or `//:summary_analyzer` for none. A `dart_analyzer_toolchain`'s
       `tool` names it as `@<repository name>` followed by this. And
-      `analyzer`, the label of `package:analyzer` the same way
-      (`//analyzer_source/analyzer`), which a
-      `dart_analyzer_library_toolchain`'s `library` names.
+      `packages`, the label of the packages the same way
+      (`//analyzer_source:packages`), which a
+      `dart_analyzer_library_toolchain`'s `packages` names.
     """
     _check_prefix("fetch_dart_analyzer_source", prefix)
     tool = _TOOLS["analyzer"]
-    _link_checkout(rctx, "fetch_dart_analyzer_source", path, prefix, tool.packages)
+    _link_checkout(rctx, "fetch_dart_analyzer_source", path, prefix, tool.packages + tool.libraries)
     return struct(
         summary_analyzer = _write_tool(rctx, "analyzer", prefix, sdk or path, build_prelude, lambda: _summary_analyzer_build(prefix)),
-        analyzer = "//" + _join(prefix, tool.library),
+        packages = "//%s:%s" % (prefix, _PACKAGES_TARGET),
     )

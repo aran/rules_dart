@@ -1,10 +1,24 @@
 load("//dart:defs.bzl", "dart_binary", "dart_library", "dart_package_metadata")
-load("//dart/private:analyzer_library.bzl", "current_analyzer_library")
+load("//dart/private:analyzer_library.bzl", "current_sdk_package")
 
-# `package:analyzer` of the resolved Dart SDK; `@rules_dart//dart:analyzer`
-# names it, from a package every build loads.
-current_analyzer_library(
+# The resolved Dart SDK's analyzer packages, which
+# `@rules_dart//dart:analyzer`, `:analysis_server_plugin` and `:analyzer_plugin`
+# name from a package every build loads.
+current_sdk_package(
     name = "analyzer",
+    package = "analyzer",
+    visibility = ["//dart:__pkg__"],
+)
+
+current_sdk_package(
+    name = "analysis_server_plugin",
+    package = "analysis_server_plugin",
+    visibility = ["//dart:__pkg__"],
+)
+
+current_sdk_package(
+    name = "analyzer_plugin",
+    package = "analyzer_plugin",
     visibility = ["//dart:__pkg__"],
 )
 
