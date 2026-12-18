@@ -1,8 +1,11 @@
 // `dart analyze --format=json` over a staged project, as the reference an
 // analysis report is compared with (`analysis_compare.dart`): its output
-// unchanged, but each file named as the report names it (`Staging`).
+// unchanged, but each file named as the report names it (`Staging`), and only
+// the diagnostics of the files an analysis checks, as each analyzer reports
+// only those.
 //
-//   upstream_analysis --dart <dart> --project <dir> --out <file>
+//   upstream_analysis --dart <dart> --project <dir> [--own <path>]...
+//       [--governing-options <path>]... --out <file>
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,6 +13,7 @@ import 'summary_analyzer/sarif.dart';
 
 Future<void> main(List<String> args) async {
   String? dart, project, out;
+  final checked = <String>{};
   for (var i = 0; i < args.length; i++) {
     switch (args[i]) {
       case '--dart':
@@ -18,6 +22,8 @@ Future<void> main(List<String> args) async {
         project = args[++i];
       case '--out':
         out = args[++i];
+      case '--own' || '--governing-options':
+        checked.add(args[++i]);
       default:
         stderr.writeln('upstream_analysis: unknown argument ${args[i]}');
         exit(64);
@@ -50,6 +56,12 @@ Future<void> main(List<String> args) async {
   }
   final staging = Staging(project);
   final report = jsonDecode(json) as Map<String, Object?>;
+  report['diagnostics'] = [
+    for (final d in report['diagnostics'] as List)
+      if (staging.locate(((d as Map)['location'] as Map)['file'] as String)
+          case (:final path, base: srcRoot) when checked.contains(path))
+        d,
+  ];
   for (final d in report['diagnostics'] as List) {
     final locations = [
       (d as Map)['location'] as Map,

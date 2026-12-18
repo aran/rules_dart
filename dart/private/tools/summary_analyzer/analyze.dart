@@ -51,9 +51,18 @@ Future<Result> analyze(Args args) async {
   final collection = newCollection(args);
   final diagnostics = <Reported>[];
   final refusals = <String>[];
+  // The files it checks, by the absolute paths the analyzer gives them: the
+  // project's own files and the options that may govern them. A legacy
+  // plugin's options make an analysis context the staged exclusions do not
+  // reach, of files that are not this target's.
+  if (args.all('own').isEmpty) throw ArgsException('give `--own`');
+  final checked = {
+    for (final path in [...args.all('own'), ...args.all('governing-options')])
+      p.join(project, 'src', p.joinAll(path.split('/'))),
+  };
   try {
     for (final context in collection.contexts) {
-      await _analyzeContext(context, diagnostics, refusals);
+      await _analyzeContext(context, checked, diagnostics, refusals);
     }
   } catch (e, stack) {
     refusals.add(crashed(e, stack));
@@ -91,6 +100,7 @@ Future<Result> analyze(Args args) async {
 
 Future<void> _analyzeContext(
   DriverBasedAnalysisContext context,
+  Set<String> checked,
   List<Reported> diagnostics,
   List<String> refusals,
 ) async {
@@ -99,6 +109,7 @@ Future<void> _analyzeContext(
   final parseSession = AnalysisOptionsParseSession();
   final libraries = <String>[];
   for (final path in context.contextRoot.analyzedFiles().toList()..sort()) {
+    if (!checked.contains(path)) continue;
     if (file_paths.isAnalysisOptionsYaml(p.context, path)) {
       final package = context.contextRoot.workspace.findPackageFor(path);
       final r = parseSession.parse(

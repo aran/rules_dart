@@ -21,6 +21,7 @@ Future<Result> analyze(List<String> args, Analyzers analyzers) async {
   String? project;
   String? report;
   String? version;
+  final own = <String>[];
   final governing = <String>[];
   for (var i = 0; i < args.length; i++) {
     switch (args[i]) {
@@ -34,6 +35,8 @@ Future<Result> analyze(List<String> args, Analyzers analyzers) async {
         report = args[++i];
       case '--sdk-version':
         version = args[++i];
+      case '--own':
+        own.add(args[++i]);
       case '--governing-options':
         governing.add(args[++i]);
       default:
@@ -43,12 +46,16 @@ Future<Result> analyze(List<String> args, Analyzers analyzers) async {
         );
     }
   }
-  if (dart == null || project == null || report == null || version == null) {
+  if (dart == null ||
+      project == null ||
+      report == null ||
+      version == null ||
+      own.isEmpty) {
     return (
       exitCode: 64,
       output:
-          'analyze_runner: --dart, --project, --report and --sdk-version are '
-          'required\n',
+          'analyze_runner: --dart, --project, --own, --report and '
+          '--sdk-version are required\n',
     );
   }
 
@@ -68,8 +75,12 @@ Future<Result> analyze(List<String> args, Analyzers analyzers) async {
                 'be trusted:\n${sarif.report(analysis.findings)}',
     );
   }
-  File(report)
-      .writeAsStringSync(sarif.writeSarif(analysis.findings, version: version));
+  final checked = {...own, ...governing};
+  final findings = [
+    for (final f in analysis.findings)
+      if (f.place.base == sarif.srcRoot && checked.contains(f.place.path)) f,
+  ];
+  File(report).writeAsStringSync(sarif.writeSarif(findings, version: version));
   // Bazel echoes any action output: a clean run stays silent, but for what
   // the analyzer itself logged.
   return (exitCode: 0, output: analysis.log);

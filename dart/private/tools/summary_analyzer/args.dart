@@ -28,7 +28,7 @@ class Args {
 
   /// Options whose values are kept as given: workspace paths, and the SDK's
   /// version.
-  static const _verbatim = {'governing-options', 'sdk-version'};
+  static const _verbatim = {'own', 'governing-options', 'sdk-version'};
 
   /// The options of [args], each value a path made absolute against the
   /// current directory, but those kept verbatim.

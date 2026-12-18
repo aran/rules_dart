@@ -292,12 +292,15 @@ Future<_Outcome> _package(
     tools.sdkSummary,
     '--summary',
     summary,
+    // The package's own files, and the options governing them: what the
+    // report holds, as the aspect names them.
     for (final f in Directory(ownRoot).listSync(recursive: true))
       if (f is File &&
-          f.path.endsWith('/analysis_options.yaml') &&
+          (f.path.endsWith('.dart') ||
+              f.path.endsWith('/analysis_options.yaml')) &&
           !f.path.contains('/.dart_tool/') &&
           !nested.any((n) => f.path.startsWith('$ownRoot/$n/'))) ...[
-        '--governing-options',
+        f.path.endsWith('.dart') ? '--own' : '--governing-options',
         f.path.substring('${project.path}/src/'.length),
       ],
     '--sdk-version',

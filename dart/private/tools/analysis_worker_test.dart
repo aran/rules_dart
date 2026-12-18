@@ -82,11 +82,11 @@ void main(List<String> args) {
     final root = Directory('${scratch.path}/project');
     if (root.existsSync()) root.deleteSync(recursive: true);
     for (final MapEntry(:key, :value) in {
-      'pubspec.yaml': 'name: probe\nenvironment:\n  sdk: ^3.6.0\n',
+      'src/pubspec.yaml': 'name: probe\nenvironment:\n  sdk: ^3.6.0\n',
       '.dart_tool/package_config.json':
-          '{"configVersion":2,"packages":[{"name":"probe","rootUri":"../",'
+          '{"configVersion":2,"packages":[{"name":"probe","rootUri":"../src/",'
           '"packageUri":"lib/","languageVersion":"3.10"}]}\n',
-      ...files,
+      for (final MapEntry(:key, :value) in files.entries) 'src/$key': value,
     }.entries) {
       File('${root.path}/$key')
         ..parent.createSync(recursive: true)
@@ -102,6 +102,7 @@ void main(List<String> args) {
         dart,
         '--project',
         project(files),
+        for (final file in files.keys) ...['--own', file],
         '--sdk-version',
         '0.0.0',
         '--report',

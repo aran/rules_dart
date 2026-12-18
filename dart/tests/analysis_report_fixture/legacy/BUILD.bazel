@@ -1,0 +1,14 @@
+load("//dart:defs.bzl", "dart_analysis_options", "dart_library")
+
+dart_analysis_options(
+    name = "options",
+    src = "analysis_options.yaml",
+    visibility = ["//:__pkg__"],
+)
+
+# Refused, for its options: `manual`.
+dart_library(
+    name = "legacy",
+    srcs = ["lib/legacy.dart"],
+    tags = ["manual"],
+)

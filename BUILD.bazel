@@ -32,6 +32,7 @@ dart_analysis_config(
     options = [
         ":analysis_options",
         "//dart/tests/analysis_report_fixture:options",
+        "//dart/tests/analysis_report_fixture/legacy:options",
         "//dart/tests/analysis_report_fixture/options",
         "//dart/tests/analyze_aspect_fixture:options",
         "//dart/tests/analyze_aspect_fixture/nested:loud_options",

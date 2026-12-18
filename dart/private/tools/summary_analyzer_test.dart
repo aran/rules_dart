@@ -93,6 +93,14 @@ Future<({int exitCode, String output, bool stamped})> analyze(
     '--sdk-summary',
     sdkSummary,
     for (final s in summaries) ...['--summary', s],
+    // Every file staged is the target's own.
+    for (final f in Directory(
+      p.join(dir.path, 'src'),
+    ).listSync(recursive: true))
+      if (f is File) ...[
+        '--own',
+        p.split(p.relative(f.path, from: p.join(dir.path, 'src'))).join('/'),
+      ],
     for (final g in governing) ...['--governing-options', g],
     '--sdk-version',
     '0.0.0',

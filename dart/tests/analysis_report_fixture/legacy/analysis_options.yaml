@@ -1,0 +1,5 @@
+# Enables a legacy plugin, which gives this directory an analysis context of
+# its own: what it holds must stay out of every other target's analysis.
+analyzer:
+  plugins:
+    - custom_lint

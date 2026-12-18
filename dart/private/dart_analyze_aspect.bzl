@@ -208,7 +208,7 @@ def _write_options_excluding_unloaded(ctx, options, report, name, output):
         execution_requirements = PATH_MAPPING,
     )
 
-def _governing_options(config, own):
+def governing_options(config, own):
     """The options files `config` lists that govern one of the Files `own`: for each, the nearest above it."""
     by_dir = {f.short_path.rpartition("/")[0]: f for f in config.options_files}
     governing = {}
@@ -221,14 +221,18 @@ def _governing_options(config, own):
                 break
     return [f for f in config.options_files if f.short_path in governing]
 
-def _add_governing_options(args, config, own):
-    """Names to the analysis the options files governing `own`, each by its workspace path.
+def _add_checked_files(args, config, own):
+    """Names to the analysis, each by its workspace path, the files it checks: `own`, and the options files governing them.
 
-    It refuses options enabling an analyzer plugin, which it never runs
-    (`summary_analyzer/plugins.dart`), alike in either analyzer.
+    It reports diagnostics of those files alone. The staged project excludes
+    everything else, but options enabling a legacy analyzer plugin give their
+    directory an analysis context of its own, which the exclusion does not
+    reach. It refuses an options file among them enabling a plugin, which it
+    never runs (`summary_analyzer/plugins.dart`), alike in either analyzer.
     """
+    args.add_all(sorted([f.short_path for f in own]), before_each = "--own")
     args.add_all(
-        [f.short_path for f in _governing_options(config, own)],
+        [f.short_path for f in governing_options(config, own)],
         before_each = "--governing-options",
     )
 
@@ -268,7 +272,7 @@ def stage_config_project(ctx, config, packages, files, own, name, dart_sdk_info,
     # except the options files governing one of the own files. Their own
     # diagnostics (an `include:` that does not resolve, an unknown lint)
     # belong to every target whose files they govern, and to no other.
-    governing = {f.path: True for f in _governing_options(config, own)}
+    governing = {f.path: True for f in governing_options(config, own)}
     excluded = {}
     for f in layout.src_files:
         if f.path in own_set or f.path in governing:
@@ -343,7 +347,7 @@ def _analyze(ctx, name, staged, own, sdk_inputs, resource_set):
     args = analyzer.request
     args.add("--dart", dart_sdk_info.dart)
     _add_project(args, staged)
-    _add_governing_options(args, ctx.attr._analysis_config[DartAnalysisConfigInfo], own)
+    _add_checked_files(args, ctx.attr._analysis_config[DartAnalysisConfigInfo], own)
     args.add("--sdk-version", dart_sdk_info.version)
     args.add("--report", report)
     ctx.actions.run(
@@ -373,7 +377,7 @@ def _analyze_against_summaries(ctx, name, inputs, analyzer):
     args.add_all([inputs.project], before_each = "--project", map_each = _project_dir, expand_directories = False)
     args.add("--sdk-summary", inputs.sdk_summary)
     args.add_all(inputs.summaries, before_each = "--summary")
-    _add_governing_options(args, ctx.attr._analysis_config[DartAnalysisConfigInfo], inputs.srcs)
+    _add_checked_files(args, ctx.attr._analysis_config[DartAnalysisConfigInfo], inputs.srcs)
     args.add("--sdk-version", portable_sdk(ctx).version)
     args.add("--report", report)
     summary_analyzer_action(

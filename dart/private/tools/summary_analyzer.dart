@@ -7,7 +7,7 @@
 //   summary_analyzer summarize --project <dir> --sdk-summary <file>
 //       [--summary <file>]... --out <file>
 //   summary_analyzer analyze --project <dir> --sdk-summary <file>
-//       [--summary <file>]... [--governing-options <path>]...
+//       [--summary <file>]... [--own <path>]... [--governing-options <path>]...
 //       --sdk-version <version> --report <file>
 //
 // Arguments may come in an `@file`, one per line. With `--persistent_worker`,

@@ -278,6 +278,8 @@ void main(List<String> args) {
       tool('analyze', 'dart'),
       '--project',
       '.',
+      '--own',
+      'lib/answer.dart',
       '--sdk-version',
       '0.0.0',
       '--report',

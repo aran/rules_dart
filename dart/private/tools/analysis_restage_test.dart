@@ -54,11 +54,19 @@ void main(List<String> args) {
   /// runner without a host), and expects the same exit code and report.
   Future<void> check(String dir) async {
     final n = ++requests;
+    // The project's files are its own, but its dependencies'.
+    final src = '$dir/src/';
+    final own = [
+      for (final f in Directory(src).listSync(recursive: true))
+        if (f is! Directory && !f.path.startsWith('${src}deps/'))
+          f.path.substring(src.length),
+    ]..sort();
     List<String> analyze(String report) => [
       '--dart',
       dart,
       '--project',
       dir,
+      for (final file in own) ...['--own', file],
       '--sdk-version',
       '0.0.0',
       '--report',
@@ -108,7 +116,7 @@ void main(List<String> args) {
     _put(
       p,
       '.dart_tool/package_config.json',
-      _config('3.10', optRoot: '../deps/opts2'),
+      _config('3.10', optRoot: '../src/deps/opts2'),
     );
     await check(p);
 
@@ -162,7 +170,7 @@ void main(List<String> args) {
       'lib/b.dart': 'int b() => 2;\n',
     }, symlinks: true);
     await check(p);
-    File(Link('$p/lib/b.dart').targetSync())
+    File(Link(_at(p, 'lib/b.dart')).targetSync())
         .writeAsStringSync('int b() => "";\n');
     await check(p);
     for (final (dir, body) in [
@@ -174,11 +182,11 @@ void main(List<String> args) {
         ..writeAsStringSync(body);
     }
     stage.tree(q, _base()..remove('deps/dep/lib/dep.dart'));
-    Link('$q/deps/dep').createSync('${root.path}/depA');
+    Link(_at(q, 'deps/dep')).createSync('${root.path}/depA');
     await check(q);
-    Link('$q/deps/dep').updateSync('${root.path}/depB');
+    Link(_at(q, 'deps/dep')).updateSync('${root.path}/depB');
     await check(q);
-    Link('$q/deps/dep').updateSync('${root.path}/depA');
+    Link(_at(q, 'deps/dep')).updateSync('${root.path}/depA');
     await check(q);
 
     // A burst of edits to a root the server watched, just before a request.
@@ -238,7 +246,7 @@ void main(List<String> args) {
         } else {
           // Edited in place, half of these keeping modification times.
           for (final rel in old.keys.where((k) => !files.containsKey(k))) {
-            File('$dir/$rel').deleteSync();
+            File(_at(dir, rel)).deleteSync();
           }
           for (final MapEntry(:key, :value) in files.entries) {
             if (old[key] != value) _put(dir, key, value, keepStamp: how == 2);
@@ -278,11 +286,11 @@ const _included = [_noLints, 'linter:\n  rules:\n    - prefer_single_quotes\n'];
 
 String _config(
   String lang, {
-  String depRoot = '../deps/dep',
-  String optRoot = '../deps/opts',
+  String depRoot = '../src/deps/dep',
+  String optRoot = '../src/deps/opts',
 }) =>
     '{"configVersion":2,"packages":['
-    '{"name":"probe","rootUri":"../","packageUri":"lib/",'
+    '{"name":"probe","rootUri":"../src/","packageUri":"lib/",'
     '"languageVersion":"$lang"},'
     '{"name":"dep","rootUri":"$depRoot","packageUri":"lib/",'
     '"languageVersion":"3.10"},'
@@ -302,10 +310,15 @@ Map<String, String> _base({
   'lib/a.dart': "import 'package:dep/dep.dart';\n\nint a() => depValue();\n",
 };
 
+/// Where a project at [dir] holds [rel], staged as `dart_analyze` stages it:
+/// under `src/`, but for the package config.
+String _at(String dir, String rel) =>
+    rel.startsWith('.dart_tool/') ? '$dir/$rel' : '$dir/src/$rel';
+
 /// Writes [content] to [rel] under [dir], replacing a symlink there, keeping
 /// the file's modification time if [keepStamp].
 void _put(String dir, String rel, String content, {bool keepStamp = false}) {
-  final file = File('$dir/$rel');
+  final file = File(_at(dir, rel));
   file.parent.createSync(recursive: true);
   final stamp = keepStamp && file.existsSync() ? file.lastModifiedSync() : null;
   if (FileSystemEntity.isLinkSync(file.path)) Link(file.path).deleteSync();
@@ -330,7 +343,7 @@ class _Stager {
         final real = File('$store/$key')
           ..parent.createSync(recursive: true)
           ..writeAsStringSync(value);
-        Link('$dir/$key')
+        Link(_at(dir, key))
           ..parent.createSync(recursive: true)
           ..createSync(real.path);
       } else {

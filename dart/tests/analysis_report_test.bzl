@@ -10,7 +10,7 @@ through a fresh `dart analyze`. Beside them it runs the SDK's own
 
 load("//dart:providers.bzl", "DartInfo")
 load("//dart/private:common.bzl", "SDK_ENV")
-load("//dart/private:dart_analyze_aspect.bzl", "DartAnalysisConfigInfo", "dart_analyze", "stage_config_project")
+load("//dart/private:dart_analyze_aspect.bzl", "DartAnalysisConfigInfo", "dart_analyze", "governing_options", "stage_config_project")
 load("//dart/private:dart_info.bzl", "analyzed_closure")
 load("//dart/private:exec_groups.bzl", "PORTABLE", "PORTABLE_EXEC_GROUPS", "portable_sdk")
 load("//dart/private:source_set.bzl", "COPY_TO_DIRECTORY_TOOLCHAINS")
@@ -34,16 +34,17 @@ def _mode_transition(mode):
 _TRANSITIONS = {mode: _mode_transition(mode) for mode in _MODES}
 
 def _upstream_impl(target, ctx):
-    """`dart analyze --format=json` over a library's own files staged as `dart_analyze` stages them from source."""
+    """`dart analyze --format=json` over a library's own files staged as `dart_analyze` stages them from source, reporting those files and the options governing them, as the aspect's analyzers do."""
     if DartInfo not in target or ctx.label.repo_name:
         return []
     own = [f for f in target[DefaultInfo].files.to_list() if f.extension == "dart" and f.is_source]
     closure = analyzed_closure([target[DartInfo]])
     sdk = portable_sdk(ctx)
     name = ctx.label.name + ".upstream"
+    config = ctx.attr._analysis_config[DartAnalysisConfigInfo]
     staged = stage_config_project(
         ctx,
-        ctx.attr._analysis_config[DartAnalysisConfigInfo],
+        config,
         closure.packages.to_list(),
         closure.srcs.to_list() + closure.resources.to_list() + own,
         own,
@@ -54,6 +55,8 @@ def _upstream_impl(target, ctx):
     args = ctx.actions.args()
     args.add("--dart", sdk.dart)
     args.add_all([staged.src_tree], before_each = "--project", map_each = _dirname, expand_directories = False)
+    args.add_all(sorted([f.short_path for f in own]), before_each = "--own")
+    args.add_all([f.short_path for f in governing_options(config, own)], before_each = "--governing-options")
     args.add("--out", out)
     ctx.actions.run(
         executable = ctx.executable._tool,
