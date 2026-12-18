@@ -15,6 +15,7 @@ import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 import 'package:analyzer/src/generated/engine.dart';
 import 'package:analyzer/src/manifest/manifest_validator.dart';
 import 'package:analyzer/src/pubspec/pubspec_validator.dart';
+import 'package:analyzer/src/summary/package_bundle_reader.dart';
 import 'package:analyzer/src/util/file_paths.dart' as file_paths;
 import 'package:analyzer/src/workspace/pub.dart';
 import 'package:linter/src/rules.dart';
@@ -85,6 +86,12 @@ Future<Result> analyze(Args args) async {
   return (exitCode: 0, output: '');
 }
 
+/// Analyzes the files of [context].
+///
+/// A Dart file whose library a `--summary` holds, such as an executable's
+/// entrypoint that a library it depends on also lists, is analyzed by the
+/// target that built that summary; here the analyzer resolves its URI to the
+/// summary, not to the file, so it is left out.
 Future<void> _analyzeContext(
   DriverBasedAnalysisContext context,
   List<Reported> diagnostics,
@@ -153,6 +160,10 @@ Future<void> _analyzeContext(
         options,
       );
     } else if (file_paths.isDart(p.context, path)) {
+      final uri = driver.sourceFactory.pathToUri(path);
+      if (uri != null && driver.sourceFactory.forUri2(uri) is InSummarySource) {
+        continue;
+      }
       final SomeErrorsResult result;
       try {
         result = await context.currentSession.getErrors(path);
