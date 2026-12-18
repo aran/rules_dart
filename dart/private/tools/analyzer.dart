@@ -14,20 +14,21 @@ import 'package:bazel_worker/bazel_worker.dart';
 
 import 'dart_cli.dart';
 import 'server_analyzer.dart';
+import 'summary_analyzer/sarif.dart';
 
 /// What a command printed, and its exit code.
 typedef Output = ({int exitCode, String stdout, String stderr});
 
+/// What an analysis found, each file named as `Staging` names it; or, as
+/// [failure], why what it found cannot be trusted (the analyzer crashed, say).
+/// [log] is what the analyzer wrote besides.
+typedef Analysis = ({List<Finding> findings, String? failure, String log});
+
 /// `dart analyze` and `dart fix --apply`, as a build action runs them.
 abstract interface class Analyzer {
-  /// Analyzes [project] with the SDK of [dart], as
-  /// `dart analyze [--fatal-infos] <project>` does, naming files inside
-  /// [project] relative to it.
-  Future<Output> analyze(
-    String dart,
-    String project, {
-    required bool fatalInfos,
-  });
+  /// Analyzes [project], a staged project, with the SDK of [dart], as
+  /// `dart analyze <project>` does.
+  Future<Analysis> analyze(String dart, String project);
 
   /// Fixes the project at [root] in place with the SDK of [dart], as
   /// `dart fix --apply <root>` does.

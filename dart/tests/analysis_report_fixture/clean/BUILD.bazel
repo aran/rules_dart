@@ -1,0 +1,8 @@
+load("//dart:defs.bzl", "dart_library")
+
+dart_library(
+    name = "clean",
+    srcs = ["lib/clean.dart"],
+    visibility = ["//dart/tests/analysis_report_fixture:__pkg__"],
+    deps = ["//dart/tests/analysis_report_fixture/dep"],
+)

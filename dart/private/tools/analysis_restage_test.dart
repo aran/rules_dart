@@ -54,28 +54,28 @@ void main(List<String> args) {
   /// runner without a host), and expects the same exit code and report.
   Future<void> check(String dir) async {
     final n = ++requests;
-    List<String> analyze(String stamp) => [
+    List<String> analyze(String report) => [
       '--dart',
       dart,
       '--project',
       dir,
-      '--stamp',
-      stamp,
-      '--fatal-infos',
+      '--sdk-version',
+      '0.0.0',
+      '--report',
+      report,
     ];
+    final viaWorkerReport = '${root.path}/stamps/w$n.sarif';
+    final freshReport = '${root.path}/stamps/f$n.sarif';
     final (viaWorker, fresh) = await (
-      worker.doWork(WorkRequest(arguments: analyze('${root.path}/stamps/w$n'))),
-      Process.run(runner, analyze('${root.path}/stamps/f$n')),
+      worker.doWork(WorkRequest(arguments: analyze(viaWorkerReport))),
+      Process.run(runner, analyze(freshReport)),
     ).wait;
-    // `dart analyze` says what it is analyzing; the worker does not.
-    String report(String out) => out
-        .split('\n')
-        .where((l) => !l.startsWith('Analyzing '))
-        .join('\n')
-        .trim();
+    String report(String path) =>
+        File(path).existsSync() ? File(path).readAsStringSync() : '';
     expect(
-      (exitCode: viaWorker.exitCode, report: report(viaWorker.output)),
-      (exitCode: fresh.exitCode, report: report(fresh.stderr as String)),
+      (exitCode: viaWorker.exitCode, report: report(viaWorkerReport)),
+      (exitCode: fresh.exitCode, report: report(freshReport)),
+      reason: '${viaWorker.output}\n${fresh.stderr}',
     );
   }
 

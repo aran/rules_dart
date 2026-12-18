@@ -282,30 +282,19 @@ extension type Diagnostic(Map<String, Object?> json) {
   String get message => json['message'] as String;
   String? get correction => json['correction'] as String?;
   String get code => json['code'] as String;
-  Map<String, Object?> get _location => (json['location'] as Map).cast();
-  String get file => _location['file'] as String;
-  int get offset => _location['offset'] as int;
-  int? get line => _location['startLine'] as int?;
-  int? get column => _location['startColumn'] as int?;
+
+  /// Its documentation.
+  String? get url => json['url'] as String?;
+
+  /// Where it is: `file`, `offset`, `length`, and the 1-based `startLine`,
+  /// `startColumn`, `endLine` and `endColumn`.
+  Map<String, Object?> get location => (json['location'] as Map).cast();
+  String get file => location['file'] as String;
+  int get offset => location['offset'] as int;
+  int? get line => location['startLine'] as int?;
+  int? get column => location['startColumn'] as int?;
   List<Map<String, Object?>> get contextMessages => [
     for (final message in (json['contextMessages'] as List?) ?? const [])
       (message as Map).cast(),
   ];
-
-  /// Errors first, then warnings, infos and anything else; then by file,
-  /// offset and message, as `dart analyze` orders them.
-  int compareTo(Diagnostic other) {
-    final rank = _rank(severity).compareTo(_rank(other.severity));
-    if (rank != 0) return rank;
-    if (file != other.file) return file.compareTo(other.file);
-    if (offset != other.offset) return offset - other.offset;
-    return message.compareTo(other.message);
-  }
 }
-
-int _rank(String severity) => switch (severity) {
-  'ERROR' => 0,
-  'WARNING' => 1,
-  'INFO' => 2,
-  _ => 3,
-};

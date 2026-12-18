@@ -10,6 +10,8 @@ import 'package:path/path.dart' as p;
 import 'package:runfiles/runfiles.dart';
 import 'package:test/test.dart';
 
+import 'summary_analyzer/sarif.dart' as sarif;
+
 late String tool;
 late String sdkSummary;
 late Directory scratch;
@@ -75,13 +77,15 @@ Future<String> summarize(
   return out;
 }
 
-/// Analyzes [dir] against [summaries].
+/// Analyzes [dir] against [summaries], with the verdict the check gives its
+/// report: `stamped` when it passes, the report `dart analyze --fatal-infos`
+/// prints when it fails.
 Future<({int exitCode, String output, bool stamped})> analyze(
   Directory dir,
   List<String> summaries, {
   List<String> governing = const [],
 }) async {
-  final stamp = '${dir.path}.stamp';
+  final report = '${dir.path}.sarif';
   final result = await runTool([
     'analyze',
     '--project',
@@ -90,14 +94,22 @@ Future<({int exitCode, String output, bool stamped})> analyze(
     sdkSummary,
     for (final s in summaries) ...['--summary', s],
     for (final g in governing) ...['--governing-options', g],
-    '--stamp',
-    stamp,
-    '--fatal-infos',
+    '--sdk-version',
+    '0.0.0',
+    '--report',
+    report,
   ]);
+  final output = '${result.stdout}${result.stderr}';
+  if (result.exitCode != 0) {
+    expect(File(report).existsSync(), isFalse, reason: 'a failed analysis');
+    return (exitCode: result.exitCode, output: output, stamped: false);
+  }
+  final findings = sarif.readSarif(File(report).readAsStringSync());
+  final code = sarif.analyzeExitCode(findings, fatalInfos: true);
   return (
-    exitCode: result.exitCode,
-    output: '${result.stdout}${result.stderr}',
-    stamped: File(stamp).existsSync(),
+    exitCode: code,
+    output: code == 0 ? output : output + sarif.report(findings),
+    stamped: code == 0,
   );
 }
 

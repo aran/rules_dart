@@ -1,0 +1,4 @@
+# A finding of its own: a lint no SDK has.
+linter:
+  rules:
+    - no_such_lint

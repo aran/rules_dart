@@ -1,4 +1,4 @@
-load("//dart:defs.bzl", "dart_library", "dart_package_metadata")
+load("//dart:defs.bzl", "dart_binary", "dart_library", "dart_package_metadata")
 load("//dart/private:analyzer_library.bzl", "current_analyzer_library")
 
 # `package:analyzer` of the resolved Dart SDK; `@rules_dart//dart:analyzer`
@@ -29,4 +29,14 @@ dart_library(
     package = ":pubspec-metadata",
     visibility = ["//visibility:public"],
     deps = ["//dart:analyzer"],
+)
+
+# Prints a `dart_analyze` analysis report (the `dart_analyze_sarif` output
+# group, SARIF 2.1.0) as `dart analyze --format=json` prints its diagnostics:
+#   bazel run @rules_dart//dart/analysis:sarif_to_json -- <report.sarif>
+dart_binary(
+    name = "sarif_to_json",
+    srcs = ["//dart/private/tools:summary_analyzer/sarif.dart"],
+    main = "//dart/private/tools:sarif_to_json.dart",
+    visibility = ["//visibility:public"],
 )

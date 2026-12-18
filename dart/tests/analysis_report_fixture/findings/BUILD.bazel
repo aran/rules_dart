@@ -1,0 +1,13 @@
+load("//dart:defs.bzl", "dart_library")
+
+dart_library(
+    name = "findings",
+    srcs = [
+        "lib/findings.dart",
+        "lib/part.dart",
+        "lib/whole.dart",
+    ],
+    tags = ["manual"],
+    visibility = ["//dart/tests/analysis_report_fixture:__pkg__"],
+    deps = ["//dart/tests/analysis_report_fixture/dep"],
+)

@@ -1,0 +1,23 @@
+load("//dart:defs.bzl", "dart_analysis_options", "dart_library")
+load("//dart/tests:analysis_report_test.bzl", "analysis_report_set")
+
+# The analysis report (`dart_analyze_sarif`) of each library here, written by
+# every analyzer, against what `dart analyze --format=json` reports from source
+# (`analysis_report_test`). `manual`: `findings` and `options` fail the
+# `dart_analyze` check `bazel test //...` applies.
+
+dart_analysis_options(
+    name = "options",
+    src = "analysis_options.yaml",
+    visibility = ["//:__pkg__"],
+)
+
+analysis_report_set(
+    name = "reports",
+    targets = [
+        "//dart/tests/analysis_report_fixture/clean",
+        "//dart/tests/analysis_report_fixture/findings",
+        "//dart/tests/analysis_report_fixture/options:options_lib",
+    ],
+    visibility = ["//dart/private/tools:__pkg__"],
+)

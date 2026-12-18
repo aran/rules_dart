@@ -574,6 +574,7 @@ relative to the workspace root.
 | --- | --- |
 | `dart pub add foo`, `remove`, `get`, `upgrade`, `outdated`, `deps` | `bazel run @rules_dart//dart/pub -- add foo --directory=<dir>`. Any pub subcommand works. It runs the pinned SDK at the workspace root. The build takes its packages and versions from `pubspec.lock`, so an edit to `pubspec.yaml` changes nothing until pub re-resolves. After `add`, run Gazelle. See [Adding a dependency](#adding-a-dependency). |
 | `dart analyze` (`--fatal-infos`) | `bazel test //<dir>/...`, once the `dart_analyze` aspect lines are in `.bazelrc`. Every diagnostic fails it, infos included. `bazel build` does not analyze. See [Static analysis and formatting](#static-analysis-and-formatting). |
+| `dart analyze --format=json` | `bazel build //<dir>/... --aspects=@rules_dart//dart:analyze.bzl%dart_analyze --output_groups=dart_analyze_sarif` writes each target's findings as SARIF, and `bazel run @rules_dart//dart/analysis:sarif_to_json -- <report>` prints one as `dart analyze` would. See [The analysis report](#the-analysis-report). |
 | `dart format` | The same `bazel test` checks formatting, as the `dart_format` output group. To rewrite files, run `bazel run @rules_dart//dart/format -- //<dir>/...`. It takes the same flags and target patterns as `bazel build`. |
 | `dart fix --dry-run` / `--apply` | `bazel run @rules_dart//dart/fix -- --dry-run //<dir>/...` / `bazel run @rules_dart//dart/fix -- //<dir>/...`. See [Formatting and fixing](#formatting-and-fixing). |
 | `dart test` | `bazel test //<dir>:<name>`, or `//<dir>/...`. Its flags are in the next table. |
@@ -1900,6 +1901,59 @@ the check uses the newest the SDK knows. So a package on an older version must
 state it, or the check will hold it to a different style than its own
 `dart format` produces.
 
+### The analysis report
+
+The analysis check reads a report that an action of its own writes, as the
+format check reads what the formatter would change. The report is an output
+group of its own, `dart_analyze_sarif`: one file per target,
+`<target>.dart_analyze.sarif` beside the target's outputs. It's written
+whatever the code holds, so a build requesting only this group doesn't fail on
+findings. That suits a CI job that uploads findings rather than failing on
+them:
+
+```sh
+bazel build //... --aspects=@rules_dart//dart:analyze.bzl%dart_analyze \
+    --output_groups=dart_analyze_sarif
+```
+
+The report is [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html),
+the version GitHub code scanning reads. It holds what `dart analyze
+--format=json` reports, from the tool `dart analyze` at the SDK's version:
+
+- Each diagnostic is a result. Its `ruleId` is the diagnostic's code, its
+  `level` the severity (`error`, `warning`, or `note` for an info), and its
+  `message` the problem message.
+- Its location is a region by line and column, counted from 1 in UTF-16 code
+  units as the analyzer counts them, and by `charOffset` and `charLength`.
+- A file of the workspace is named by its workspace path, relative to
+  `%SRCROOT%`. A file outside it, in the SDK or another repository, is named by
+  its path below the execution root (`external/...`), relative to `EXECROOT`.
+- The diagnostic's context messages are its `relatedLocations`, in the
+  analyzer's order, and its documentation link is its rule's `helpUri`.
+- SARIF has no field for the diagnostic's type or its correction message. They
+  are in the result's `properties`, as `type` (`LINT`, `COMPILE_TIME_ERROR`
+  and so on) and `correctionMessage`.
+
+A diagnostic an `// ignore:` comment silences isn't in the report, as it isn't
+in `dart analyze`'s. Results are ordered by file, offset, length, code and
+message, so the same findings are always the same bytes, whichever way the
+target was analyzed: against summaries, from source, or from source with
+`--@rules_dart//dart:analysis_worker=false`.
+
+The action writing the report fails instead, and writes none, when the report
+couldn't be trusted: options that enable an analyzer plugin, a refusal of
+analysis against summaries (below), or an analyzer that crashed.
+
+`@rules_dart//dart/analysis:sarif_to_json` prints a report as
+`dart analyze --format=json` would, each file named as the report names it:
+
+```sh
+bazel run @rules_dart//dart/analysis:sarif_to_json -- bazel-bin/app/lib.dart_analyze.sarif
+```
+
+It differs from `dart analyze` in one place: it gives a context message's
+offset, where `dart analyze --format=json` writes 0.
+
 ### Formatting and fixing
 
 Two tools write into your sources what the checks found.
@@ -2053,6 +2107,20 @@ The list comes from comparing analysis from summaries with analysis from source
 over this repository, its examples, a corpus of pub packages and the analyzer's
 and linter's own tests. A loss outside the list can't be detected. Analyzing
 with the flag off is the reference.
+
+The comparison is a tool in a checkout of rules_dart:
+
+```sh
+bazel run //dart/private/tools:analysis_corpus -- <dir>...
+```
+
+Each directory is a Bazel workspace or a pub package. A workspace is built
+twice for its analysis reports, with summaries on and off, and each target's
+two reports are compared. A pub package, as `dart pub unpack <name>` leaves
+it, is analyzed against one summary of its dependencies and compared with
+`dart analyze --format=json` over it. The tool prints each diagnostic one side
+reports and the other doesn't, and each target or package analysis against
+summaries refuses, with the reason.
 
 The summary analyzer must be built from the source of the same SDK as the Dart
 toolchain, and the `dart` extension builds it for every SDK you declare with

@@ -84,6 +84,7 @@ _ANALYZER_SRCS = [
     "dart_cli.dart",
     "server_analyzer.dart",
     "summary_analyzer/doc_imports.dart",
+    "summary_analyzer/sarif.dart",
 ]
 
 # Run from source by the SDK's own VM, `dartvm`, which is what hosts the analysis
@@ -349,6 +350,22 @@ dart_test(
 )
 
 dart_binary(
+    name = "analysis_check",
+    srcs = ["summary_analyzer/sarif.dart"],
+    compile_mode = "exe",
+    main = "analysis_check.dart",
+    visibility = ["//dart:__subpackages__"],
+)
+
+dart_binary(
+    name = "upstream_analysis",
+    srcs = ["summary_analyzer/sarif.dart"],
+    compile_mode = "exe",
+    main = "upstream_analysis.dart",
+    visibility = ["//dart/tests:__subpackages__"],
+)
+
+dart_binary(
     name = "format_runner",
     srcs = ["changes.dart"],
     compile_mode = "exe",
@@ -510,6 +527,60 @@ dart_test(
     ],
 )
 
+# Analysis against summaries against analysis from source, over workspaces
+# and pub packages; manual (README, "Analysis against summaries"):
+#   bazel run //dart/private/tools:analysis_corpus -- <dir>...
+dart_binary(
+    name = "analysis_corpus",
+    srcs = [
+        "analysis_compare.dart",
+        "summary_analyzer/sarif.dart",
+    ],
+    args = [
+        "$(rlocationpath :summary_analyzer)",
+        "$(rlocationpath //dart/private:summary_analyzer)",
+        "$(rlocationpath //dart/tests/sdk_files:copy_analyze)",
+    ],
+    data = [
+        ":summary_analyzer",
+        "//dart/private:summary_analyzer",
+        "//dart/tests/sdk_files:copy_analyze",
+    ],
+    main = "analysis_corpus.dart",
+    # The SDK summary is built only with summaries on.
+    target_compatible_with = select({
+        "//dart:is_analysis_summaries": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = ["//dart/runfiles"],
+)
+
+# The analysis report of every analyzer, against `dart analyze --format=json`
+# from source.
+dart_test(
+    name = "analysis_report_test",
+    size = "small",
+    srcs = [
+        "analysis_compare.dart",
+        "summary_analyzer/sarif.dart",
+    ],
+    args = ["$(rlocationpath //dart/tests/analysis_report_fixture:reports)"],
+    data = ["//dart/tests/analysis_report_fixture:reports"],
+    main = "analysis_report_test.dart",
+    deps = [
+        "//dart/runfiles",
+        "@ext_pub_deps//:test",
+    ],
+)
+
+dart_test(
+    name = "sarif_test",
+    size = "small",
+    srcs = ["summary_analyzer/sarif.dart"],
+    main = "sarif_test.dart",
+    deps = ["@ext_pub_deps//:test"],
+)
+
 dart_test(
     name = "plugins_test",
     size = "small",
@@ -638,8 +709,15 @@ _SUMMARY_ANALYZER_SRCS = [
     "summary_analyzer/guards.dart",
     "summary_analyzer/plugins.dart",
     "summary_analyzer/report.dart",
+    "summary_analyzer/sarif.dart",
     "summary_analyzer/summarize.dart",
 ]
+
+# `@rules_dart//dart/analysis:sarif_to_json`.
+exports_files(
+    ["sarif_to_json.dart"],
+    visibility = ["//dart/analysis:__pkg__"],
+)
 
 # The summary analyzer, built by each SDK's `dart_analyzer_source` on that
 # SDK's own analyzer and linter.
@@ -682,6 +760,7 @@ dart_binary(
             tool,
             "//dart/private:summary_analyzer",
         ] + extra,
+        srcs = ["summary_analyzer/sarif.dart"],
         main = "summary_analyzer_test.dart",
         # The SDK summary is built only with summaries on.
         target_compatible_with = select({

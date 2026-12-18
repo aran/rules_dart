@@ -1,0 +1,9 @@
+# Governs the analysis report's fixture (`analysis_report_test`): its findings
+# include an error raised from a warning, lints, and infos.
+analyzer:
+  errors:
+    unused_local_variable: error
+linter:
+  rules:
+    - avoid_print
+    - prefer_single_quotes

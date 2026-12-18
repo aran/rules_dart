@@ -53,6 +53,14 @@ run @rules_dart//dart/format` builds `dart_format_changes` over target patterns
 and writes it into the workspace, so the check and the rewrite are one
 computation and cannot disagree.
 
+Analysis is two actions the same way. The first writes what the analyzer found
+as a SARIF 2.1.0 report (`summary_analyzer/sarif.dart`), the
+`dart_analyze_sarif` output group, and fails only when the report could not be
+trusted: options enabling an analyzer plugin, a refusal of analysis against
+summaries, an analyzer that failed. The second fails when the report holds
+anything `dart analyze --fatal-infos` fails on, printing it as `dart analyze`
+does, and its stamp is the `dart_analyze` group.
+
 The analyzer's staged project also feeds a `dart fix` action whose changes
 file is the `dart_fix_changes` group, built only when asked for; `bazel run
 @rules_dart//dart/fix` writes it, so a fix and the analysis it answers can
@@ -328,22 +336,22 @@ def _analyzer(ctx):
     )
 
 def _analyze(ctx, name, staged, own, sdk_inputs, resource_set):
-    """Declares the `dart analyze` action; returns the stamp it writes on success."""
+    """Declares the `dart analyze` action; returns the report it writes."""
     dart_sdk_info = portable_sdk(ctx)
-    stamp = ctx.actions.declare_file(name + ".analyzed")
+    report = ctx.actions.declare_file(name + ".sarif")
     analyzer = _analyzer(ctx)
     args = analyzer.request
     args.add("--dart", dart_sdk_info.dart)
     _add_project(args, staged)
     _add_governing_options(args, ctx.attr._analysis_config[DartAnalysisConfigInfo], own)
-    args.add("--stamp", stamp)
-    args.add("--fatal-infos")
+    args.add("--sdk-version", dart_sdk_info.version)
+    args.add("--report", report)
     ctx.actions.run(
         executable = ctx.executable._analyze_tool,
         arguments = [analyzer.startup, args],
         inputs = depset(direct = staged.inputs, transitive = [sdk_inputs]),
         tools = analyzer.tools,
-        outputs = [stamp],
+        outputs = [report],
         mnemonic = "DartAnalyze",
         exec_group = PORTABLE,
         resource_set = resource_set,
@@ -351,31 +359,50 @@ def _analyze(ctx, name, staged, own, sdk_inputs, resource_set):
         env = SDK_ENV,
         execution_requirements = analyzer.execution_requirements,
     )
-    return stamp
+    return report
 
 def _analyze_against_summaries(ctx, name, inputs, analyzer):
-    """Declares the analysis of a target's own files against the summaries of what it depends on; returns the stamp it writes on success.
+    """Declares the analysis of a target's own files against the summaries of what it depends on; returns the report it writes.
 
     `inputs` is the target's `summary_analysis_inputs`: an edit that leaves a
     dependency's summary unchanged does not re-run this action.
     """
-    stamp = ctx.actions.declare_file(name + ".analyzed")
+    report = ctx.actions.declare_file(name + ".sarif")
     args = ctx.actions.args()
     args.add("analyze")
     args.add_all([inputs.project], before_each = "--project", map_each = _project_dir, expand_directories = False)
     args.add("--sdk-summary", inputs.sdk_summary)
     args.add_all(inputs.summaries, before_each = "--summary")
     _add_governing_options(args, ctx.attr._analysis_config[DartAnalysisConfigInfo], inputs.srcs)
-    args.add("--stamp", stamp)
-    args.add("--fatal-infos")
+    args.add("--sdk-version", portable_sdk(ctx).version)
+    args.add("--report", report)
     summary_analyzer_action(
         ctx,
         analyzer,
         args,
         inputs.inputs,
-        [stamp],
+        [report],
         "DartAnalyze",
         "Analyzing Dart sources of %{label} against summaries",
+    )
+    return report
+
+def _analysis_check(ctx, name, report):
+    """Declares the analysis check over `report`; returns the stamp it writes when the report holds nothing `dart analyze --fatal-infos` fails on."""
+    stamp = ctx.actions.declare_file(name + ".analyzed")
+    args = ctx.actions.args()
+    args.add("--report", report)
+    args.add("--stamp", stamp)
+    args.add("--fatal-infos")
+    ctx.actions.run(
+        executable = ctx.executable._analysis_check_tool,
+        arguments = [args],
+        inputs = [report],
+        outputs = [stamp],
+        mnemonic = "DartAnalysisCheck",
+        exec_group = PORTABLE,
+        progress_message = "Checking Dart analysis of %{label}",
+        execution_requirements = PATH_MAPPING,
     )
     return stamp
 
@@ -730,10 +757,11 @@ def _dart_analyze_aspect_impl(target, ctx):
             inputs = _summary_inputs(ctx, target, name + ".summaries", selected)
             if inputs.error != None:
                 fail(inputs.error)
-            stamp = _analyze_against_summaries(ctx, name, inputs, analyzer)
+            report = _analyze_against_summaries(ctx, name, inputs, analyzer)
         else:
-            stamp = _analyze(ctx, name, staged, own.values(), sdk_inputs, resource_set)
-        groups["dart_analyze"] = depset([stamp])
+            report = _analyze(ctx, name, staged, own.values(), sdk_inputs, resource_set)
+        groups["dart_analyze_sarif"] = depset([report])
+        groups["dart_analyze"] = depset([_analysis_check(ctx, name, report)])
     if NO_FORMAT_TAG not in tags:
         by_version = _format_language_versions(info, own_paths, default_language_version(dart_sdk_info))
         format_staged = stage_config_project(ctx, config, [], own.values(), own.values(), name + ".format", dart_sdk_info)
@@ -798,6 +826,11 @@ dart_analyze = aspect(
         ),
         "_analyze_tool": attr.label(
             default = "//dart/private/tools:analyze_runner",
+            executable = True,
+            cfg = config.exec(PORTABLE),
+        ),
+        "_analysis_check_tool": attr.label(
+            default = "//dart/private/tools:analysis_check",
             executable = True,
             cfg = config.exec(PORTABLE),
         ),

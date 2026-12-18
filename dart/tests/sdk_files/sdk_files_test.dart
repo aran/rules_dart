@@ -278,11 +278,15 @@ void main(List<String> args) {
       tool('analyze', 'dart'),
       '--project',
       '.',
-      '--stamp',
-      '${work.path}/analyzed',
-      '--fatal-infos',
+      '--sdk-version',
+      '0.0.0',
+      '--report',
+      '${work.path}/analyzed.sarif',
     ]);
-    expect(File('${work.path}/analyzed').existsSync(), isTrue);
+    expect(
+      File('${work.path}/analyzed.sarif').readAsStringSync(),
+      contains('"results": []'),
+    );
   });
 
   test('codegen is what the analyzer reads of the SDK', () async {

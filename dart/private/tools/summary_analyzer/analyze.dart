@@ -28,14 +28,16 @@ import 'doc_imports.dart';
 import 'guards.dart';
 import 'plugins.dart';
 import 'report.dart';
+import 'sarif.dart';
 
 var _rulesRegistered = false;
 
-/// Analyzes `--project`; writes `--stamp` when nothing is reported.
+/// Analyzes `--project`, writing what it finds to `--report`
+/// (`sarif.dart`): fails only where the report could not be trusted.
 Future<Result> analyze(Args args) async {
   final project = args.one('project');
-  final stamp = args.one('stamp');
-  final fatalInfos = args.flag('fatal-infos');
+  final reportPath = args.one('report');
+  final version = args.one('sdk-version');
   if (pluginRefusal(project, args.all('governing-options')) case final r?) {
     return (exitCode: 4, output: r);
   }
@@ -61,10 +63,8 @@ Future<Result> analyze(Args args) async {
   }
   refusals.addAll(exceptions.refusals);
 
-  final src = p.join(project, 'src');
-  final out = StringBuffer();
-  final code = report(
-    out,
+  final staging = Staging(project);
+  final found = findings(
     withoutUnresolvedDocImports(
       diagnostics,
       project: project,
@@ -74,19 +74,18 @@ Future<Result> analyze(Args args) async {
       line: (d) => d.line,
       column: (d) => d.column,
     ),
-    src,
-    fatalInfos: fatalInfos,
+    staging,
   );
   if (refusals.isNotEmpty) {
-    out.writeln();
+    // What it found besides, which the refusals leave in doubt.
+    final out = StringBuffer(found.isEmpty ? '' : '${report(found)}\n');
     for (final r in refusals) {
       out.writeln(r);
     }
     out.write(turnOff);
-    return (exitCode: 4, output: unstage(out.toString(), src));
+    return (exitCode: 4, output: staging.unstage(out.toString()));
   }
-  if (code != 0) return (exitCode: code, output: unstage(out.toString(), src));
-  File(stamp).writeAsStringSync('analyzed\n');
+  File(reportPath).writeAsStringSync(writeSarif(found, version: version));
   return (exitCode: 0, output: '');
 }
 
@@ -216,6 +215,20 @@ void convert(
   AnalysisOptions? options, {
   ErrorsResult? result,
 }) {
+  Span span(LineInfo lines, String file, int offset, int length) {
+    final start = lines.getLocation(offset);
+    final end = lines.getLocation(offset + length);
+    return Span(
+      file: file,
+      offset: offset,
+      length: length,
+      line: start.lineNumber,
+      column: start.columnNumber,
+      endLine: end.lineNumber,
+      endColumn: end.columnNumber,
+    );
+  }
+
   for (final d in diagnostics) {
     final severity = severityOf(options, d);
     if (severity == null) continue;
@@ -224,7 +237,6 @@ void convert(
         severity == DiagnosticSeverity.INFO) {
       continue;
     }
-    final loc = lineInfo.getLocation(d.offset);
     final context = <Context>[];
     for (final m in d.contextMessages) {
       LineInfo? li;
@@ -238,13 +250,10 @@ void convert(
       }
       // The server drops a message it cannot place, as here.
       if (li == null || m.offset < 0) continue;
-      final ml = li.getLocation(m.offset);
       context.add(
         Context(
           m.messageText(includeUrl: true),
-          m.filePath,
-          ml.lineNumber,
-          ml.columnNumber,
+          span(li, m.filePath, m.offset, m.length),
         ),
       );
     }
@@ -252,13 +261,14 @@ void convert(
       Reported(
         severity: severity,
         code: code.lowerCaseName,
-        file: d.source.fullName,
-        offset: d.offset,
-        length: d.length,
-        line: loc.lineNumber,
-        column: loc.columnNumber,
+        type: code.type.name,
+        span: span(lineInfo, d.source.fullName, d.offset, d.length),
         message: d.message,
         correction: d.correctionMessage,
+        // Only a Dart file's diagnostics carry their documentation: the
+        // server converts the others with `AnalyzerConverter`, which leaves
+        // it out.
+        url: result == null ? null : code.url,
         context: context,
       ),
     );

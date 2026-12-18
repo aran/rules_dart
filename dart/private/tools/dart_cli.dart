@@ -1,8 +1,10 @@
 // `Analyzer` by running `dart analyze` and `dart fix` themselves.
+import 'dart:convert';
 import 'dart:io';
 
 import 'analyzer.dart';
 import 'summary_analyzer/doc_imports.dart';
+import 'summary_analyzer/sarif.dart';
 
 /// Runs the SDK's `dart analyze` and `dart fix --apply`.
 class DartCli implements Analyzer {
@@ -13,22 +15,47 @@ class DartCli implements Analyzer {
   final Directory _cache;
 
   @override
-  Future<Output> analyze(
-    String dart,
-    String project, {
-    required bool fatalInfos,
-  }) async => _withoutUnresolvedDocImports(
-    await _run(dart, [
+  Future<Analysis> analyze(String dart, String project) async {
+    final out = await _run(dart, [
       'analyze',
-      if (fatalInfos) '--fatal-infos',
+      '--format=json',
       // As the analysis server is started (`analysis_server.dart`).
       '--no-plugins',
       '--cache=${_cache.absolute.path}',
       project,
-    ]),
-    project,
-    fatalInfos: fatalInfos,
-  );
+    ]);
+    final staging = Staging(project);
+    final log = staging.unstage(out.stderr);
+    // 1 to 3 say what it found; 4 that the server failed, and anything else
+    // that `dart analyze` did.
+    if (out.exitCode < 0 || out.exitCode > 3) {
+      return (
+        findings: const <Finding>[],
+        failure:
+            '`dart analyze` exited with ${out.exitCode}.\n'
+            '${staging.unstage(out.stdout)}$log',
+        log: log,
+      );
+    }
+    final json = out.stdout
+        .split('\n')
+        .firstWhere((l) => l.startsWith('{'), orElse: () => '');
+    if (json.isEmpty) {
+      return (
+        findings: const <Finding>[],
+        failure: '`dart analyze` wrote no report.\n${out.stdout}$log',
+        log: log,
+      );
+    }
+    return (
+      findings: _withoutUnresolvedDocImports(
+        findingsOfJson(jsonDecode(json) as Map<String, Object?>, staging),
+        project,
+      ),
+      failure: null,
+      log: log,
+    );
+  }
 
   // `dart fix` has no `--cache`: its server caches under the home directory,
   // so the home is the cache.
@@ -65,100 +92,82 @@ class DartCli implements Analyzer {
   }
 }
 
-/// A diagnostic of `dart analyze`'s report: its severity, its file relative to
-/// the project, its line and column, its message, and its code.
-final _diagnosticLine = RegExp(
-  r'^\s*(error|warning|info) - (.+?):(\d+):(\d+) - (.*) - (\S+)$',
-);
-
-/// A context message under a diagnostic.
-final _contextLine = RegExp(r'^\s+- ');
-
-final _countLine = RegExp(r'^\d+ issues? found\.$');
-
-/// [output] of `dart analyze` over [project] as if it had not found what
-/// `withoutUnresolvedDocImports` leaves out, its count and exit code included.
-Output _withoutUnresolvedDocImports(
-  Output output,
-  String project, {
-  required bool fatalInfos,
-}) {
-  final lines = output.stdout.split('\n');
-  final found =
-      <
-        ({
-          int start,
-          int end,
-          String severity,
-          String file,
-          int line,
-          int column,
-          String message,
-          String code,
-        })
-      >[];
-  for (var i = 0; i < lines.length; i++) {
-    final match = _diagnosticLine.firstMatch(lines[i]);
-    if (match == null) continue;
-    var end = i + 1;
-    while (end < lines.length && _contextLine.hasMatch(lines[end])) {
-      end++;
-    }
-    found.add((
-      start: i,
-      end: end,
-      severity: match[1]!,
-      file: '$project/${match[2]!}',
-      line: int.parse(match[3]!),
-      column: int.parse(match[4]!),
-      message: match[5]!,
-      code: match[6]!,
-    ));
+/// The findings of `dart analyze --format=json`'s [report], each file named
+/// as [staging] names it.
+///
+/// It writes 0 for a context message's offset (it looks the file up by its
+/// `file:` URI rather than its path), and no length, so both are found from
+/// the file's lines, as the analysis server found the line and column from
+/// them.
+List<Finding> findingsOfJson(Map<String, Object?> report, Staging staging) {
+  final lines = <String, List<int>>{};
+  int offsetIn(String file, Map<String, Object?> position) {
+    final starts = lines.putIfAbsent(
+      file,
+      () => lineStarts(File(file).readAsStringSync()),
+    );
+    return starts[(position['line'] as int) - 1] +
+        (position['column'] as int) -
+        1;
   }
-  final kept = withoutUnresolvedDocImports(
-    found,
-    project: project,
-    code: (d) => d.code,
-    file: (d) => d.file,
-    message: (d) => d.message,
-    line: (d) => d.line,
-    column: (d) => d.column,
-  );
-  if (kept.length == found.length) return output;
 
-  if (kept.isEmpty) {
-    final before = lines.take(found.first.start).toList();
-    while (before.isNotEmpty && before.last.trim().isEmpty) {
-      before.removeLast();
-    }
-    return (
-      exitCode: 0,
-      stdout: [...before, 'No issues found!', ''].join('\n'),
-      stderr: output.stderr,
+  Place place(Map<String, Object?> location, {required bool offsets}) {
+    final file = location['file'] as String;
+    final range = (location['range'] as Map).cast<String, Object?>();
+    final start = (range['start'] as Map).cast<String, Object?>();
+    final end = (range['end'] as Map).cast<String, Object?>();
+    final (:path, :base) = staging.locate(file);
+    final offset = offsets ? start['offset'] as int : offsetIn(file, start);
+    final endOffset = offsets ? end['offset'] as int : offsetIn(file, end);
+    return Place(
+      path: path,
+      base: base,
+      offset: offset,
+      length: endOffset - offset,
+      startLine: start['line'] as int,
+      startColumn: start['column'] as int,
+      endLine: end['line'] as int,
+      endColumn: end['column'] as int,
     );
   }
-  final dropped = {
-    for (final d in found)
-      if (!kept.contains(d))
-        for (var i = d.start; i < d.end; i++) i,
-  };
-  final count = kept.length;
-  final severities = {for (final d in kept) d.severity};
-  return (
-    exitCode: severities.contains('error')
-        ? 3
-        : severities.contains('warning')
-        ? 2
-        : fatalInfos
-        ? 1
-        : 0,
-    stdout: [
-      for (var i = 0; i < lines.length; i++)
-        if (!dropped.contains(i))
-          _countLine.hasMatch(lines[i])
-              ? '$count ${count == 1 ? 'issue' : 'issues'} found.'
-              : lines[i],
-    ].join('\n'),
-    stderr: output.stderr,
-  );
+
+  return [
+    for (final d in report['diagnostics'] as List)
+      if (d case final Map<String, Object?> d)
+        Finding(
+          code: d['code'] as String,
+          severity: d['severity'] as String,
+          type: d['type'] as String,
+          message: staging.unstage(d['problemMessage'] as String),
+          correction: switch (d['correctionMessage']) {
+            final String c => staging.unstage(c),
+            _ => null,
+          },
+          url: d['documentation'] as String?,
+          place: place((d['location'] as Map).cast(), offsets: true),
+          related: [
+            for (final c in (d['contextMessages'] as List?) ?? const [])
+              if (c case final Map<String, Object?> c)
+                Related(
+                  staging.unstage(c['message'] as String),
+                  place((c['location'] as Map).cast(), offsets: false),
+                ),
+          ],
+        ),
+  ];
 }
+
+/// [findings] less what `withoutUnresolvedDocImports` leaves out.
+List<Finding> _withoutUnresolvedDocImports(
+  List<Finding> findings,
+  String project,
+) => withoutUnresolvedDocImports(
+  findings,
+  project: project,
+  code: (f) => f.code,
+  file: (f) =>
+      f.place.base == srcRoot ? '$project/src/${f.place.path}' : f.place.path,
+  message: (f) => f.message,
+  line: (f) => f.place.startLine,
+  column: (f) => f.place.startColumn,
+);

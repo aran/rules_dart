@@ -1,4 +1,4 @@
-// `Analyzer` by driving the analysis server directly, printing and fixing as
+// `Analyzer` by driving the analysis server directly, reporting and fixing as
 // `dart analyze` and `dart fix --apply` do (see `analysis_server.dart`).
 //
 // One `ServerAnalyzer` keeps its server across requests, which is what a
@@ -12,6 +12,7 @@ import 'dart:io';
 import 'analysis_server.dart';
 import 'analyzer.dart';
 import 'summary_analyzer/doc_imports.dart';
+import 'summary_analyzer/sarif.dart';
 
 /// Asks the SDK's analysis server for what `dart analyze` and `dart fix`
 /// would.
@@ -44,14 +45,15 @@ class ServerAnalyzer implements Analyzer {
   int? get serverPid => _live?.server.pid;
 
   @override
-  Future<Output> analyze(
-    String dart,
-    String project, {
-    required bool fatalInfos,
-  }) => _serve(dart, 'analyze', (server) async {
-    await server.reanalyze(project);
-    return outputOf(server, project, fatalInfos: fatalInfos);
-  });
+  Future<Analysis> analyze(String dart, String project) => _serve(
+    dart,
+    'analyze',
+    (server) async {
+      await server.reanalyze(project);
+      return analysisOf(server, project);
+    },
+    exitedAgain: (message) => (findings: const [], failure: message, log: ''),
+  );
 
   @override
   Future<Output> fix(String dart, String root) =>
@@ -68,7 +70,7 @@ class ServerAnalyzer implements Analyzer {
           stdout: refusal == null ? '' : 'Unable to compute fixes: $refusal\n',
           stderr: server.log.toString(),
         );
-      });
+      }, exitedAgain: (message) => (exitCode: 4, stdout: '', stderr: message));
 
   /// Stops the server, if one runs.
   Future<void> close() async {
@@ -77,12 +79,14 @@ class ServerAnalyzer implements Analyzer {
   }
 
   /// Runs [work] on a server for [command], from the SDK of [dart]; once
-  /// more on a fresh server if the server exits during it.
-  Future<Output> _serve(
+  /// more on a fresh server if the server exits during it, and if it exits
+  /// again, answers [exitedAgain] of why.
+  Future<T> _serve<T>(
     String dart,
     String command,
-    Future<Output> Function(AnalysisServer) work,
-  ) async {
+    Future<T> Function(AnalysisServer) work, {
+    required T Function(String) exitedAgain,
+  }) async {
     _idleTimer?.cancel();
     try {
       for (var attempt = 1; ; attempt++) {
@@ -95,11 +99,7 @@ class ServerAnalyzer implements Analyzer {
           final log = server.log.toString();
           await _stop('$e');
           if (attempt == 2) {
-            return (
-              exitCode: 4,
-              stdout: '',
-              stderr: '$e It exited again on a fresh server.\n$log',
-            );
+            return exitedAgain('$e It exited again on a fresh server.\n$log');
           }
         }
       }
@@ -164,13 +164,24 @@ String sdkIdentity(String dart) {
       '${snapshot.modified.toUtc().toIso8601String()}';
 }
 
-/// What `dart analyze [--fatal-infos]` prints and exits with for what
-/// [server] reported of [project].
-Output outputOf(
-  AnalysisServer server,
-  String project, {
-  required bool fatalInfos,
-}) {
+/// What `dart analyze` reports of [project] from what [server] reported:
+/// a failure if the server reported an error of its own.
+Analysis analysisOf(AnalysisServer server, String project) {
+  final staging = Staging(project);
+  Place place(Map<String, Object?> location) {
+    final (:path, :base) = staging.locate(location['file'] as String);
+    return Place(
+      path: path,
+      base: base,
+      offset: location['offset'] as int,
+      length: location['length'] as int,
+      startLine: location['startLine'] as int,
+      startColumn: location['startColumn'] as int,
+      endLine: location['endLine'] as int,
+      endColumn: location['endColumn'] as int,
+    );
+  }
+
   final diagnostics = withoutUnresolvedDocImports(
     [
       for (final errors in server.errors.values)
@@ -186,88 +197,34 @@ Output outputOf(
     line: (d) => d.line,
     column: (d) => d.column,
   );
-  final code = _exitCode(diagnostics, fatalInfos: fatalInfos);
+  final log = staging.unstage(server.log.toString());
   return (
-    exitCode: server.serverError ? 4 : code,
-    stdout: _report(diagnostics, project),
-    stderr: server.log.toString(),
+    findings: [
+      for (final d in diagnostics)
+        Finding(
+          code: d.code,
+          severity: d.severity,
+          type: d.type,
+          message: staging.unstage(d.message),
+          correction: switch (d.correction) {
+            final c? => staging.unstage(c),
+            null => null,
+          },
+          url: d.url,
+          place: place(d.location),
+          related: [
+            for (final context in d.contextMessages)
+              Related(
+                staging.unstage(context['message'] as String),
+                place((context['location'] as Map).cast()),
+              ),
+          ],
+        ),
+    ],
+    failure: server.serverError ? log : null,
+    log: log,
   );
 }
-
-/// `dart analyze`'s exit code for [diagnostics]: 3 for an error, 2 for a
-/// warning, 1 for an info under [fatalInfos], else 0. Warnings are always
-/// fatal here, as `dart analyze` makes them by default.
-int _exitCode(List<Diagnostic> diagnostics, {required bool fatalInfos}) {
-  final severities = {for (final d in diagnostics) d.severity};
-  if (severities.contains('ERROR')) return 3;
-  if (severities.contains('WARNING')) return 2;
-  if (fatalInfos && severities.contains('INFO')) return 1;
-  return 0;
-}
-
-/// [diagnostics] in `dart analyze`'s default format, with paths relative to
-/// [project]: those in `pubspec.yaml` and `analysis_options.yaml` errors
-/// first, as possible causes of the rest.
-String _report(List<Diagnostic> diagnostics, String project) {
-  if (diagnostics.isEmpty) return 'No issues found!\n';
-  final root = canonical(project);
-  bool priority(Diagnostic d) =>
-      d.severity == 'ERROR' &&
-      const {
-        'pubspec.yaml',
-        'analysis_options.yaml',
-      }.contains(d.file.split(Platform.pathSeparator).last);
-  final first = diagnostics.where(priority).toList()..sort(_byOrder);
-  final rest = diagnostics.where((d) => !priority(d)).toList()..sort(_byOrder);
-  final out = StringBuffer();
-
-  String relative(String path) {
-    final prefix = '$root${Platform.pathSeparator}';
-    return path.startsWith(prefix) ? path.substring(prefix.length) : path;
-  }
-
-  void emit(List<Diagnostic> group) {
-    out.writeln();
-    for (final d in group) {
-      final message = d.correction == null
-          ? d.message
-          : '${d.message} ${d.correction}';
-      out.writeln(
-        '${d.severity.toLowerCase().padLeft(7)} - '
-        '${relative(d.file)}:${d.line}:${d.column} - $message - ${d.code}',
-      );
-      for (final context in d.contextMessages) {
-        final location = (context['location'] as Map).cast<String, Object?>();
-        var text = context['message'] as String;
-        while (text.endsWith('.')) {
-          text = text.substring(0, text.length - 1);
-        }
-        out.writeln(
-          '${' ' * 10} - $text at ${relative(location['file'] as String)}:'
-          '${location['startLine']}:${location['startColumn']}.',
-        );
-      }
-    }
-    out.writeln();
-  }
-
-  if (first.isNotEmpty) {
-    out.writeln();
-    out.writeln(
-      "Errors were found in 'pubspec.yaml' and/or 'analysis_options.yaml' "
-      'which might result in either invalid diagnostics being produced or '
-      'valid diagnostics being missed.',
-    );
-    emit(first);
-    if (rest.isNotEmpty) out.writeln('Errors in remaining files.');
-  }
-  if (rest.isNotEmpty) emit(rest);
-  final count = diagnostics.length;
-  out.writeln('$count ${count == 1 ? 'issue' : 'issues'} found.');
-  return out.toString();
-}
-
-int _byOrder(Diagnostic a, Diagnostic b) => a.compareTo(b);
 
 /// Removes the overlays of [files] that [_applyFixes] left in [server]: the
 /// server keeps them, and they would stand in for those files in later

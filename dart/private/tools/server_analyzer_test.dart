@@ -8,6 +8,7 @@ import 'analysis_server.dart';
 import 'analyzer.dart';
 import 'dart_cli.dart';
 import 'server_analyzer.dart';
+import 'summary_analyzer/sarif.dart';
 
 /// `ServerAnalyzer` as a persistent worker holds it: one analyzer, many
 /// requests, against a fresh `dart analyze` or `dart fix` of the same files.
@@ -41,17 +42,24 @@ void main(List<String> args) {
     return analyzer;
   }
 
-  /// A project at [dir] with [files] beside a pubspec and package config.
+  /// A project at [dir] staged as `dart_analyze` stages one: [files] under
+  /// `src/` beside a pubspec, the package config and the list of fetched
+  /// packages outside it, and an options file above it all.
   String project(String dir, Map<String, String> files) {
     final root = Directory('${scratch.path}/$dir');
     if (root.existsSync()) root.deleteSync(recursive: true);
     for (final MapEntry(:key, :value) in {
-      'pubspec.yaml': 'name: probe\nenvironment:\n  sdk: ^3.6.0\n',
+      'analysis_options.yaml': '',
+      'src/pubspec.yaml': 'name: probe\nenvironment:\n  sdk: ^3.6.0\n',
       '.dart_tool/package_config.json':
-          '{"configVersion":2,"packages":[{"name":"probe","rootUri":"../",'
+          '{"configVersion":2,"packages":[{"name":"probe","rootUri":"../src/",'
           '"packageUri":"lib/","languageVersion":"3.10"}]}\n',
       'fetched_packages.txt': '',
-      ...files,
+      for (final MapEntry(:key, :value) in files.entries)
+        key.startsWith('.dart_tool/') || key == 'fetched_packages.txt'
+                ? key
+                : 'src/$key':
+            value,
     }.entries) {
       File('${root.path}/$key')
         ..parent.createSync(recursive: true)
@@ -60,27 +68,27 @@ void main(List<String> args) {
     return root.path;
   }
 
-  var fresh = 0;
-  Future<({int exitCode, String stdout})> dartAnalyze(String project) async {
-    final out = await DartCli(cache: '${scratch.path}/cli${++fresh}')
-        .analyze(dart, project, fatalInfos: true);
+  /// What `dart analyze --fatal-infos` would exit with and print for
+  /// [analysis].
+  ({int exitCode, String stdout}) verdict(Analysis analysis) {
+    if (analysis.failure case final failure?) fail(failure);
     return (
-      exitCode: out.exitCode,
-      stdout: out.stdout
-          .split('\n')
-          .where((l) => !l.startsWith('Analyzing '))
-          .join('\n')
-          .trim(),
+      exitCode: analyzeExitCode(analysis.findings, fatalInfos: true),
+      stdout: report(analysis.findings).trim(),
     );
   }
+
+  var fresh = 0;
+  Future<({int exitCode, String stdout})> dartAnalyze(String project) async =>
+      verdict(
+        await DartCli(cache: '${scratch.path}/cli${++fresh}')
+            .analyze(dart, project),
+      );
 
   Future<({int exitCode, String stdout})> analyze(
     ServerAnalyzer analyzer,
     String project,
-  ) async {
-    final out = await analyzer.analyze(dart, project, fatalInfos: true);
-    return (exitCode: out.exitCode, stdout: out.stdout.trim());
-  }
+  ) async => verdict(await analyzer.analyze(dart, project));
 
   bool alive(int pid) => Platform.isWindows
       ? (Process.runSync('tasklist', ['/FI', 'PID eq $pid', '/NH']).stdout
@@ -233,15 +241,11 @@ void main(List<String> args) {
   test('answers again when its server dies during a request', () async {
     final server = analyzer();
     final dir = project('a', broken);
-    final first = server.analyze(dart, dir, fatalInfos: true);
+    final first = server.analyze(dart, dir);
     await until(() => server.serverPid != null);
     final killed = server.serverPid!;
     Process.killPid(killed, ProcessSignal.sigkill);
-    final out = await first;
-    expect((
-      exitCode: out.exitCode,
-      stdout: out.stdout.trim(),
-    ), await dartAnalyze(dir));
+    expect(verdict(await first), await dartAnalyze(dir));
     expect(notes, contains(contains('exited unexpectedly')));
     expect(server.serverPid, isNot(killed));
     expect(await analyze(server, dir), await dartAnalyze(dir));
@@ -302,22 +306,22 @@ void main(List<String> args) {
           'analyzer:\n  plugins:\n    - probe_plugin\n'
           'plugins:\n  probe_new: ^1.0.0\n',
       '.dart_tool/package_config.json':
-          '{"configVersion":2,"packages":[{"name":"probe","rootUri":"../",'
+          '{"configVersion":2,"packages":[{"name":"probe","rootUri":"../src/",'
           '"packageUri":"lib/","languageVersion":"3.10"},'
           '{"name":"probe_plugin","rootUri":"${Uri.directory(plugin)}",'
           '"packageUri":"lib/","languageVersion":"3.10"}]}\n',
     });
-    final out = await server.analyze(dart, dir, fatalInfos: true);
+    final out = await server.analyze(dart, dir);
     expect(
       Directory('${scratch.path}/worker-1/.plugin_manager').existsSync(),
       isFalse,
     );
     // Only the options' own warning that legacy plugins are deprecated: no
     // error of a plugin that could not be fetched or run.
-    final reported = (exitCode: out.exitCode, stdout: out.stdout.trim());
+    final reported = verdict(out);
     expect(reported.stdout, contains('analysis_options_deprecated_plugins'));
     expect(reported.stdout, endsWith('1 issue found.'));
-    expect(out.stderr, isEmpty);
+    expect(out.log, isEmpty);
     expect(reported, await dartAnalyze(dir));
     expect(notes.where((n) => n.startsWith('Started')), hasLength(1));
   });
@@ -341,7 +345,8 @@ void main(List<String> args) {
     for (final project_ in files) {
       final viaServer = project('fix', project_);
       expect((await server.fix(dart, viaServer)).exitCode, 0);
-      final fixedByServer = File('$viaServer/lib/a.dart').readAsStringSync();
+      final fixedByServer = File('$viaServer/src/lib/a.dart')
+          .readAsStringSync();
       final viaCli = project('fix', project_);
       expect(
         (await DartCli(
@@ -349,7 +354,7 @@ void main(List<String> args) {
         ).fix(dart, viaCli)).exitCode,
         0,
       );
-      expect(fixedByServer, File('$viaCli/lib/a.dart').readAsStringSync());
+      expect(fixedByServer, File('$viaCli/src/lib/a.dart').readAsStringSync());
       expect(fixedByServer, isNot(project_['lib/a.dart']));
     }
   });

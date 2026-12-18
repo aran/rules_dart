@@ -1,13 +1,16 @@
 // Build-action runner for `dart analyze` over a staged project directory.
 //
-// Analysis produces no output artifact, but a Bazel action must; this runner
-// forwards the analyzer's diagnostics and writes the stamp file only on
-// success. Pure Dart (no shell) so the action is portable to Windows. It also
-// serves as a persistent worker (see `runAnalysisAction`).
+// It writes what the analyzer found as the target's analysis report
+// (`summary_analyzer/sarif.dart`), and fails only when the report could not be
+// trusted: options it refuses, or an analyzer that failed. Findings fail the
+// check that reads the report (`analysis_check.dart`). Pure Dart (no shell)
+// so the action is portable to Windows. It also serves as a persistent worker
+// (see `runAnalysisAction`).
 import 'dart:io';
 
 import 'analyzer.dart';
 import 'summary_analyzer/plugins.dart';
+import 'summary_analyzer/sarif.dart' as sarif;
 
 Future<void> main(List<String> args) => runAnalysisAction(args, analyze);
 
@@ -16,9 +19,9 @@ Future<Result> analyze(List<String> args, Analyzers analyzers) async {
   String? dart;
   String? host;
   String? project;
-  String? stamp;
+  String? report;
+  String? version;
   final governing = <String>[];
-  var fatalInfos = false;
   for (var i = 0; i < args.length; i++) {
     switch (args[i]) {
       case '--host':
@@ -27,12 +30,12 @@ Future<Result> analyze(List<String> args, Analyzers analyzers) async {
         dart = args[++i];
       case '--project':
         project = args[++i];
-      case '--stamp':
-        stamp = args[++i];
+      case '--report':
+        report = args[++i];
+      case '--sdk-version':
+        version = args[++i];
       case '--governing-options':
         governing.add(args[++i]);
-      case '--fatal-infos':
-        fatalInfos = true;
       default:
         return (
           exitCode: 64,
@@ -40,52 +43,34 @@ Future<Result> analyze(List<String> args, Analyzers analyzers) async {
         );
     }
   }
-  if (dart == null || project == null || stamp == null) {
+  if (dart == null || project == null || report == null || version == null) {
     return (
       exitCode: 64,
-      output: 'analyze_runner: --dart, --project, and --stamp are required\n',
+      output:
+          'analyze_runner: --dart, --project, --report and --sdk-version are '
+          'required\n',
     );
   }
 
   if (pluginRefusal(project, governing) case final refusal?) {
     return (exitCode: 4, output: refusal);
   }
-  final result = await analyzers(
+  final analysis = await analyzers(
     host: host,
-    cache: '$stamp.cache',
-  ).analyze(dart, project, fatalInfos: fatalInfos);
-  // Bazel echoes any action output, so a clean run stays silent rather than
-  // printing the analyzer's "No issues found!" on every build.
-  final output = unstage(result.stderr, project);
-  if (result.exitCode != 0) {
+    cache: '$report.cache',
+  ).analyze(dart, project);
+  if (analysis.failure case final failure?) {
     return (
-      exitCode: result.exitCode,
-      output: output + unstage(result.stdout, project),
+      exitCode: 4,
+      output: analysis.findings.isEmpty
+          ? failure
+          : '$failure\nThe analysis failed, so what it found besides cannot '
+                'be trusted:\n${sarif.report(analysis.findings)}',
     );
   }
-  File(stamp).writeAsStringSync('analyzed\n');
-  return (exitCode: 0, output: output);
+  File(report)
+      .writeAsStringSync(sarif.writeSarif(analysis.findings, version: version));
+  // Bazel echoes any action output: a clean run stays silent, but for what
+  // the analyzer itself logged.
+  return (exitCode: 0, output: analysis.log);
 }
-
-/// Rewrites staged paths in the analyzer's output to the workspace paths they
-/// were copied from, so a diagnostic names a file the user can open.
-///
-/// The analyzer names a file relative to the directory it analyzed — here the
-/// staged project, whose sources sit at `src/<workspace path>` — both where a
-/// diagnostic is and where its context messages point, and quotes absolute
-/// paths inside some messages (an unresolvable `include:` names the options
-/// file that holds it). All lose their staging prefix. Only the `src/` tree is
-/// rewritten: nothing outside it has a workspace path.
-String unstage(String out, String project) {
-  final absolute = Directory(project).absolute.path.replaceAll(r'\', '/');
-  return out
-      .replaceAll('$absolute/src/', '')
-      .replaceAllMapped(_stagedPath, (m) => m[1]!);
-}
-
-/// A diagnostic line's leading severity, or a context message's text, up to
-/// its project-relative path.
-final _stagedPath = RegExp(
-  r'^(\s*\w+ - |\s+- .* at )src[/\\]',
-  multiLine: true,
-);

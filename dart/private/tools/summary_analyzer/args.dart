@@ -22,44 +22,35 @@ class ArgsException implements Exception {
   final String message;
 }
 
-/// A command's `--name value` options and its `--flag`s.
+/// A command's `--name value` options.
 class Args {
-  Args._(this._values, this._flags);
+  Args._(this._values);
 
-  static const _flagNames = {'fatal-infos'};
-
-  /// Options whose values are workspace paths, kept as given.
-  static const _workspacePaths = {'governing-options'};
+  /// Options whose values are kept as given: workspace paths, and the SDK's
+  /// version.
+  static const _verbatim = {'governing-options', 'sdk-version'};
 
   /// The options of [args], each value a path made absolute against the
-  /// current directory, but a workspace path.
+  /// current directory, but those kept verbatim.
   factory Args.parse(Iterable<String> args) {
     final values = <String, List<String>>{};
-    final flags = <String>{};
     final list = args.toList();
     for (var i = 0; i < list.length; i++) {
       final arg = list[i];
       if (!arg.startsWith('--')) throw ArgsException('unexpected `$arg`');
       final name = arg.substring(2);
-      if (_flagNames.contains(name)) {
-        flags.add(name);
-        continue;
-      }
       if (++i == list.length) throw ArgsException('`$arg` needs a value');
       final value = list[i];
       values
           .putIfAbsent(name, () => [])
           .add(
-            _workspacePaths.contains(name)
-                ? value
-                : p.normalize(p.absolute(value)),
+            _verbatim.contains(name) ? value : p.normalize(p.absolute(value)),
           );
     }
-    return Args._(values, flags);
+    return Args._(values);
   }
 
   final Map<String, List<String>> _values;
-  final Set<String> _flags;
 
   /// The one value of `--name`.
   String one(String name) {
@@ -72,8 +63,6 @@ class Args {
 
   /// Every value of `--name`, in order.
   List<String> all(String name) => _values[name] ?? const [];
-
-  bool flag(String name) => _flags.contains(name);
 }
 
 /// [args] with each `@file` replaced by the file's lines.

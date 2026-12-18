@@ -1,0 +1,7 @@
+load("//dart:defs.bzl", "dart_library")
+
+dart_library(
+    name = "dep",
+    srcs = ["lib/dep.dart"],
+    visibility = ["//dart/tests/analysis_report_fixture:__subpackages__"],
+)

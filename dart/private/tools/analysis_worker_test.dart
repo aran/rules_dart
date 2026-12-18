@@ -102,27 +102,26 @@ void main(List<String> args) {
         dart,
         '--project',
         project(files),
-        '--stamp',
-        '${scratch.path}/stamp',
-        '--fatal-infos',
+        '--sdk-version',
+        '0.0.0',
+        '--report',
+        '${scratch.path}/report.sarif',
       ],
     ),
   );
 
-  test(
-    'answers requests, writing the stamp only for a clean project',
-    () async {
-      final broken = await analyze({'lib/a.dart': 'int a() => "";\n'});
-      expect(broken.exitCode, 3);
-      expect(broken.output, contains('return_of_invalid_type'));
-      expect(File('${scratch.path}/stamp').existsSync(), isFalse);
-      final clean = await analyze({'lib/a.dart': 'int a() => 1;\n'});
-      expect(clean.exitCode, 0, reason: clean.output);
-      expect(File('${scratch.path}/stamp').existsSync(), isTrue);
-      expect(servers(), hasLength(1));
-      expect(caches(), hasLength(1));
-    },
-  );
+  String report() => File('${scratch.path}/report.sarif').readAsStringSync();
+
+  test('answers requests, reporting what each finds', () async {
+    final broken = await analyze({'lib/a.dart': 'int a() => "";\n'});
+    expect(broken.exitCode, 0, reason: broken.output);
+    expect(report(), contains('"ruleId": "return_of_invalid_type"'));
+    final clean = await analyze({'lib/a.dart': 'int a() => 1;\n'});
+    expect(clean.exitCode, 0, reason: clean.output);
+    expect(report(), contains('"results": []'));
+    expect(servers(), hasLength(1));
+    expect(caches(), hasLength(1));
+  });
 
   for (final (how, end) in <(String, void Function())>[
     ('killed', () => worker.kill(ProcessSignal.sigkill)),
