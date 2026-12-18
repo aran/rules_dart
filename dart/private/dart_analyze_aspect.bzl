@@ -263,7 +263,15 @@ def _write_options_excluding_unloaded(ctx, options, report, name, output):
     )
 
 def governing_options(config, own):
-    """The options files `config` lists that govern one of the Files `own`: for each, the nearest above it."""
+    """The options files `config` lists that govern one of the Files `own`: for each, the nearest above it.
+
+    Args:
+      config: The `DartAnalysisConfigInfo` listing the options files.
+      own: The Files being checked.
+
+    Returns:
+      Those options files, in `config`'s order.
+    """
     by_dir = {f.short_path.rpartition("/")[0]: f for f in config.options_files}
     governing = {}
     for f in own:

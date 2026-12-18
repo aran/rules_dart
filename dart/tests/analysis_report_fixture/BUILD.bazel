@@ -1,4 +1,4 @@
-load("//dart:defs.bzl", "dart_analysis_options", "dart_library")
+load("//dart:defs.bzl", "dart_analysis_options")
 load("//dart/tests:analysis_report_test.bzl", "analysis_report_set")
 
 # The analysis report (`dart_analyze_sarif`) of each library here, written by
