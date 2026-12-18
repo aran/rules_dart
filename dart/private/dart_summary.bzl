@@ -26,7 +26,7 @@ build that analyzes nothing never fails over summaries.
 """
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
-load("//dart/private:common.bzl", "PATH_MAPPING", "SDK_ENV")
+load("//dart/private:common.bzl", "PATH_MAPPING", "SDK_ENV", "sdk_path_from_dart")
 load("//dart/private:dart_info.bzl", "dart_info_with_summaries", "dep_summaries", "summaries_info")
 load("//dart/private:exec_groups.bzl", "PORTABLE", "portable_sdk")
 load("//dart/private:project_staging.bzl", "resolve_package_exec_roots_from_outside", "staged_package_config_content")
@@ -82,7 +82,7 @@ def _summary_analyzer_impl(ctx):
     sdk_summary = ctx.actions.declare_file(ctx.label.name + "/sdk.sum")
     args = ctx.actions.args()
     args.add("sdk-summary")
-    args.add("--sdk", sdk.dart.dirname.rpartition("/")[0])
+    args.add_all([sdk.dart], before_each = "--sdk", map_each = sdk_path_from_dart)
     args.add("--out", sdk_summary)
     ctx.actions.run(
         executable = tool,
@@ -247,7 +247,7 @@ def _embedder_sdk_summary(ctx, analyzer, srcs, embedder):
     out = ctx.actions.declare_file(ctx.label.name + ".dart_summary/sdk.sum")
     args = ctx.actions.args()
     args.add("sdk-summary")
-    args.add("--sdk", sdk.dart.dirname.rpartition("/")[0])
+    args.add_all([sdk.dart], before_each = "--sdk", map_each = sdk_path_from_dart)
     args.add("--embedder", embedder)
     args.add("--out", out)
     summary_analyzer_action(
