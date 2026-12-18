@@ -1,0 +1,14 @@
+load("@rules_dart//dart:defs.bzl", "dart_analysis_options", "dart_library")
+
+# A package analyzed with the `many_lints` analyzer plugin, which its options
+# enable and the root `analysis_config` supplies from this directory's lock.
+dart_library(
+    name = "plugin_example",
+    srcs = ["lib/plugin_example.dart"],
+)
+
+dart_analysis_options(
+    name = "options",
+    src = "analysis_options.yaml",
+    visibility = ["//:__pkg__"],
+)

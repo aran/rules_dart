@@ -1,0 +1,16 @@
+load("//dart:defs.bzl", "dart_analysis_options", "dart_library")
+
+dart_analysis_options(
+    name = "options",
+    src = "analysis_options.yaml",
+    visibility = ["//dart/tests/analysis_plugins_fixture:__pkg__"],
+)
+
+# Analyzed under `//dart/tests/analysis_plugins_fixture:config` alone:
+# `manual`.
+dart_library(
+    name = "checked",
+    srcs = ["lib/checked.dart"],
+    tags = ["manual"],
+    visibility = ["//dart/tests/analysis_plugins_fixture:__pkg__"],
+)

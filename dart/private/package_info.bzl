@@ -412,7 +412,8 @@ def _init(
         link_hook = None,
         link_hook_assets = [],
         linked_code_assets = [],
-        license_file = None):
+        license_file = None,
+        dependency_constraints = None):
     # `language_version` has no default: omitting it and stating `""` are
     # different intentions. An absent `languageVersion` in `package_config.json`
     # is not "no language version" but the current SDK's, so a forgotten argument
@@ -445,7 +446,23 @@ def _init(
         "license_file": license_file,
         "metadata": None,
         "fetched_identity": None,
+        "dependency_constraints": constraint_pairs(dependency_constraints),
     }
+
+def constraint_pairs(constraints):
+    """A package's dependency constraints, as `DartPackageInfo.dependency_constraints` holds them.
+
+    Args:
+      constraints: Dict of dependency name to its version constraint, or
+        `None` for constraints nobody recorded.
+
+    Returns:
+      A tuple of `(name, constraint)` pairs, sorted by name: hashable, as a
+      record carried in a depset must be. `None` for `None`.
+    """
+    if constraints == None:
+        return None
+    return tuple([(name, constraints[name]) for name in sorted(constraints)])
 
 DartPackageInfo, raw_dart_package_info = provider(
     init = _init,
@@ -475,6 +492,7 @@ another goes through `derived_package_info()`.""",
         "linked_code_assets": "tuple[DartLinkedCodeAssetInfo]: Native code the package links into each program, as a code asset of its own. Empty when none.",
         "license_file": "File or None: The package's license text — for a pub package, the `NOTICES` file at its root if it has one, else its `LICENSE`, the file `flutter build` collects for the license page. Optional; `None` when the package has none. Read it with `package_license_file()` from `//dart:utils.bzl`.",
         "metadata": "Label or None: The `dart_package_metadata` the record was built from (`package_info_from_metadata()`), or `None` for a package that names none. Records of one package rooted at one directory must name the same one.",
+        "dependency_constraints": "tuple[tuple[str, str]]: The version constraint the package's pubspec puts on each hosted dependency (`dependencies:`), as `(name, constraint)` pairs sorted by name: `any` for one it states none for. A fetcher records them from the pubspec (`make_pub_member_build_content(dependency_constraints = ...)`, from `read_pubspec`'s `constraints`); a package of the workspace states them in `dart_package_metadata`'s `dependency_constraints`, its own being those it states (none, unless it states some). `DartPackageInfo(...)` takes them as a dict. `None` when nobody recorded them: for a fetched package, which pubspec it has is then unknown, and `dart_analysis_config`, whose analyzer plugins must accept the Dart SDK's own analyzer packages, refuses a plugin reaching one.",
         "fetched_identity": "struct or None: What a fetcher fetched this package as, by its `kind`: `purl`, with `purl` (`pub_hosted_purl`, `pub_git_purl`), naming the registry, version and archive checksum, or the git repository, commit and path; `local_git`, for a git package locked by a url relative to the lock, with `repository` (the canonical name of the lock's repository), `directory` (the git repository's path in it), `commit` and `package_path`; or `directory`, for a `path` package a fetcher builds from its pubspec, with `repository` and `directory`. `None` for a package built in the workspace. Records of one name rooted apart are one package only when each has one and they are equal. Not stated by `DartPackageInfo(...)` or `dart_package_metadata`: only a fetcher's generated BUILD file states it, through `make_package_metadata_content()`.",
     },
 )

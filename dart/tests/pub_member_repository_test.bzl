@@ -27,6 +27,7 @@ _OK = {"ok": {
     "language_version": "3.4",
     "flutter": None,
     "flutter_minimum": None,
+    "constraints": {},
     "unsatisfied": {},
     "fields": {},
 }}

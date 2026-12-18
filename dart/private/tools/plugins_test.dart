@@ -30,8 +30,8 @@ void main() {
       ..writeAsStringSync(content);
   }
 
-  String? refusal(List<String> governing) =>
-      pluginRefusal(project.path, governing);
+  String? refusal(List<String> governing, {Set<String> supplied = const {}}) =>
+      pluginRefusal(project.path, governing, supplied: supplied);
 
   test('refuses none in options without plugins', () {
     write('src/a/analysis_options.yaml', 'linter:\n  rules:\n    - x\n');
@@ -62,7 +62,8 @@ void main() {
     });
   }
 
-  test('refuses a plugin of the top-level section, not its overrides', () {
+  test('refuses a plugin of the top-level section the build does not '
+      'supply, not its overrides', () {
     write(
       'src/a/analysis_options.yaml',
       'plugins:\n  one: ^1.0.0\n  two:\n    path: ../two\n'
@@ -70,10 +71,51 @@ void main() {
     );
     expect(
       refusal(['a/analysis_options.yaml']),
+      'a/analysis_options.yaml enables the analyzer plugins `one`, `two` '
+      '(`plugins:`), which the build does not supply.\n'
+      'Analysis would report less than these options ask for. Supply it: '
+      'add the library of its package (its `lib/main.dart`) to the `plugins` '
+      'of the `dart_analysis_config` that '
+      '`--@rules_dart//dart:analysis_config` names. Or remove the plugin from '
+      'the options, or tag the targets they govern `no-dart-analyze`.\n',
+    );
+    expect(
+      refusal(['a/analysis_options.yaml'], supplied: {'one'}),
       startsWith(
-        'a/analysis_options.yaml enables the analyzer plugins `one`, `two` '
-        '(`plugins:`). Analysis under Bazel does not support analyzer plugins '
-        'yet.\n',
+        'a/analysis_options.yaml enables the analyzer plugin `two` '
+        '(`plugins:`), which the build does not supply.\n',
+      ),
+    );
+    expect(
+      refusal(['a/analysis_options.yaml'], supplied: {'one', 'two'}),
+      isNull,
+    );
+  });
+
+  test('refuses a legacy plugin whatever the build supplies', () {
+    write('src/a/analysis_options.yaml', 'analyzer:\n  plugins:\n    - one\n');
+    expect(
+      refusal(['a/analysis_options.yaml'], supplied: {'one'}),
+      startsWith(
+        'a/analysis_options.yaml enables the legacy analyzer plugin `one` '
+        '(`analyzer: plugins:`).',
+      ),
+    );
+  });
+
+  test('takes an entry naming no source for no plugin, as the analyzer '
+      'does', () {
+    write(
+      'src/a/analysis_options.yaml',
+      'plugins:\n  one:\n    diagnostics:\n      x: true\n'
+          '  two:\n    git:\n      url: https://example.com/two\n'
+          '  three:\n    version: ^1.0.0\n',
+    );
+    expect(
+      refusal(['a/analysis_options.yaml']),
+      startsWith(
+        'a/analysis_options.yaml enables the analyzer plugins `two`, `three` '
+        '(`plugins:`)',
       ),
     );
   });
@@ -108,8 +150,8 @@ include: deeper.yaml
         'rules_dart does not run legacy analyzer plugins, which Dart has '
         'deprecated since 3.13.2.\n'
         'a/analysis_options.yaml enables the analyzer plugin `near` '
-        '(`plugins:`, through `include: ../analysis_options.yaml`). '
-        'Analysis under Bazel does not support analyzer plugins yet.\n',
+        '(`plugins:`, through `include: ../analysis_options.yaml`), which '
+        'the build does not supply.\n',
       ),
     );
   });

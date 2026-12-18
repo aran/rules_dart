@@ -1,0 +1,18 @@
+load("//dart:defs.bzl", "dart_library", "dart_package_metadata")
+
+# A plugin whose pubspec excludes the Dart SDK's own `analyzer`, which every
+# analyzer plugin runs on: the config supplying it is refused.
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "excluding_plugin",
+    dependency_constraints = {"analyzer": "^99.0.0"},
+)
+
+dart_library(
+    name = "excluding_plugin",
+    srcs = ["lib/main.dart"],
+    package = ":pubspec-metadata",
+    tags = ["manual"],
+    visibility = ["//dart/tests/analysis_plugins_fixture:__pkg__"],
+    deps = ["//dart:analysis_server_plugin"],
+)

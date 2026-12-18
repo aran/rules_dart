@@ -7,14 +7,22 @@
 // its one location a region by line and column (1-based, in UTF-16 code
 // units, as the analyzer counts them) and by offset and length. Its context
 // messages are its `relatedLocations`, in the analyzer's order, and its
-// documentation URL is the `helpUri` of its rule. What SARIF has no place for,
+// documentation URL is the `helpUri` of its rule, which a diagnostic of a
+// file that is not Dart, documented by none, shares. The analyzer's own rules
+// are the `driver`'s, which a result names by `ruleIndex`. Each analyzer
+// plugin is a tool component of its own in `tool.extensions`, named for the
+// plugin, with its version when known, and holding its rules; a plugin's
+// result names its rule by `rule` (`id`, `index`, and the component's
+// `index`). `ruleId` is always the bare code `dart analyze` reports, so a
+// plugin's code may be a lint's of the analyzer too, in another component.
+// What SARIF has no place for,
 // the diagnostic's type (`LINT`, `COMPILE_TIME_ERROR`, ...) and its correction
 // message, is in the result's `properties`, as `type` and
 // `correctionMessage`. A file of the workspace is named by its workspace path,
 // relative to `%SRCROOT%`; one outside it (in the SDK, or in a package of
 // another repository) by its path below the execution root (`external/...`),
 // relative to `EXECROOT`. Results are ordered by file, offset, length, code
-// and message, and rules by code, so one set of diagnostics is always written
+// and message, components by name and rules by code, so one set of diagnostics is always written
 // to the same bytes.
 //
 // The same records give the report `dart analyze` prints, which the check
@@ -65,6 +73,17 @@ final class Related {
   final Place place;
 }
 
+/// The analyzer plugin that reported a [Finding].
+final class Plugin {
+  Plugin(this.name, this.version);
+
+  /// The name options enable it by: its package's.
+  final String name;
+
+  /// Its package's version, or null when unknown.
+  final String? version;
+}
+
 /// One diagnostic, as `dart analyze` reports it.
 final class Finding {
   Finding({
@@ -76,6 +95,7 @@ final class Finding {
     required this.url,
     required this.place,
     required this.related,
+    this.plugin,
   });
 
   /// The diagnostic's code, lower case (`unused_import`).
@@ -93,6 +113,9 @@ final class Finding {
   final String? url;
   final Place place;
   final List<Related> related;
+
+  /// The analyzer plugin that reported it, or null for the analyzer.
+  final Plugin? plugin;
 }
 
 /// Names files and rewrites messages for the analysis of the staged project
@@ -201,6 +224,7 @@ int _bySarifOrder(Finding a, Finding b) {
     a.place.offset - b.place.offset,
     a.place.length - b.place.length,
     a.code.compareTo(b.code),
+    (a.plugin?.name ?? '').compareTo(b.plugin?.name ?? ''),
     a.message.compareTo(b.message),
   ]) {
     if (c != 0) return c;
@@ -212,7 +236,21 @@ int _bySarifOrder(Finding a, Finding b) {
 String writeSarif(List<Finding> findings, {required String version}) {
   final sorted = [...findings]..sort(_bySarifOrder);
   final urls = <String, String?>{};
+  final plugins = <String, Plugin>{};
+  final pluginRules = <String, Set<String>>{};
   for (final f in sorted) {
+    if (f.plugin case final plugin?) {
+      if (plugins[plugin.name] case final known?
+          when known.version != plugin.version) {
+        throw StateError(
+          'the analyzer plugin `${plugin.name}` is both ${known.version} '
+          'and ${plugin.version}',
+        );
+      }
+      plugins[plugin.name] = plugin;
+      (pluginRules[plugin.name] ??= {}).add(f.code);
+      continue;
+    }
     // The server documents a diagnostic only in a Dart file, so one code
     // may come with its documentation and without it.
     final url = urls[f.code];
@@ -223,6 +261,11 @@ String writeSarif(List<Finding> findings, {required String version}) {
   }
   final rules = urls.keys.toList()..sort();
   final index = {for (final (i, id) in rules.indexed) id: i};
+  final components = plugins.keys.toList()..sort();
+  final component = {for (final (i, name) in components.indexed) name: i};
+  final componentRules = {
+    for (final name in components) name: pluginRules[name]!.toList()..sort(),
+  };
   Map<String, Object?> location(Place place) => {
     'artifactLocation': {
       'uri': Uri(path: place.path).toString(),
@@ -251,13 +294,31 @@ String writeSarif(List<Finding> findings, {required String version}) {
               for (final id in rules) {'id': id, 'helpUri': ?urls[id]},
             ],
           },
+          if (components.isNotEmpty)
+            'extensions': [
+              for (final name in components)
+                {
+                  'name': name,
+                  'version': ?plugins[name]!.version,
+                  'rules': [
+                    for (final id in componentRules[name]!) {'id': id},
+                  ],
+                },
+            ],
         },
         'columnKind': 'utf16CodeUnits',
         'results': [
           for (final f in sorted)
             {
               'ruleId': f.code,
-              'ruleIndex': index[f.code],
+              if (f.plugin case final plugin?)
+                'rule': {
+                  'id': f.code,
+                  'index': componentRules[plugin.name]!.indexOf(f.code),
+                  'toolComponent': {'index': component[plugin.name]},
+                }
+              else
+                'ruleIndex': index[f.code],
               'level': _level(f.severity),
               'message': {'text': f.message},
               'locations': [
@@ -296,6 +357,23 @@ List<Finding> readSarif(String text) {
     for (final rule in driver['rules'] as List)
       (rule as Map).cast<String, Object?>(),
   ];
+  final extensions = [
+    for (final e in ((run['tool'] as Map)['extensions'] as List?) ?? const [])
+      (e as Map).cast<String, Object?>(),
+  ];
+
+  /// The rule of the result [r], and the plugin of its component, if any.
+  (Map<String, Object?>, Plugin?) ruleOf(Map<String, Object?> r) {
+    final reference = (r['rule'] as Map?)?.cast<String, Object?>();
+    if (reference == null) return (rules[r['ruleIndex'] as int], null);
+    final e = extensions[((reference['toolComponent'] as Map)['index']) as int];
+    return (
+      ((e['rules'] as List)[reference['index'] as int] as Map)
+          .cast<String, Object?>(),
+      Plugin(e['name'] as String, e['version'] as String?),
+    );
+  }
+
   Place place(Map<String, Object?> physical) {
     final artifact = (physical['artifactLocation'] as Map)
         .cast<String, Object?>();
@@ -315,26 +393,30 @@ List<Finding> readSarif(String text) {
   return [
     for (final result in run['results'] as List)
       if (result case final Map<String, Object?> r)
-        Finding(
-          code: r['ruleId'] as String,
-          severity: _severity(r['level'] as String),
-          type: (r['properties'] as Map)['type'] as String,
-          message: (r['message'] as Map)['text'] as String,
-          correction: (r['properties'] as Map)['correctionMessage'] as String?,
-          url: rules[r['ruleIndex'] as int]['helpUri'] as String?,
-          place: place(
-            ((r['locations'] as List).single as Map)['physicalLocation']
-                as Map<String, Object?>,
+        if (ruleOf(r) case (final rule, final plugin))
+          Finding(
+            code: r['ruleId'] as String,
+            severity: _severity(r['level'] as String),
+            type: (r['properties'] as Map)['type'] as String,
+            message: (r['message'] as Map)['text'] as String,
+            correction:
+                (r['properties'] as Map)['correctionMessage'] as String?,
+            url: rule['helpUri'] as String?,
+            plugin: plugin,
+            place: place(
+              ((r['locations'] as List).single as Map)['physicalLocation']
+                  as Map<String, Object?>,
+            ),
+            related: [
+              for (final related
+                  in (r['relatedLocations'] as List?) ?? const [])
+                if (related case final Map<String, Object?> l)
+                  Related(
+                    (l['message'] as Map)['text'] as String,
+                    place(l['physicalLocation'] as Map<String, Object?>),
+                  ),
+            ],
           ),
-          related: [
-            for (final related in (r['relatedLocations'] as List?) ?? const [])
-              if (related case final Map<String, Object?> l)
-                Related(
-                  (l['message'] as Map)['text'] as String,
-                  place(l['physicalLocation'] as Map<String, Object?>),
-                ),
-          ],
-        ),
   ];
 }
 

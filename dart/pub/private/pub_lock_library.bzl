@@ -19,7 +19,7 @@ asks a repository to wait on itself.
 """
 
 load("//dart/pub:pub_graph.bzl", "cycle_error", "dependency_cycle", "dependency_graph", "read_pubspec_dependencies")
-load("//dart/pub/private:build_content.bzl", "make_pub_library_build_content")
+load("//dart/pub/private:build_content.bzl", "make_pub_library_build_content", "pub_library_target", "sdk_binding_alias")
 load("//dart/pub/private:pub_refusal.bzl", "failing_target", "read_pubspec_refusal")
 
 visibility("//dart/...")
@@ -211,12 +211,12 @@ def _pub_lock_resolved_impl(ctx):
 load("@rules_dart//dart/pub/private:pub_resolved_package.bzl", "pub_resolved_package")
 
 pub_resolved_package(
-    name = "{name}",
+    name = "{target}",
     package_name = "{name}",
     deps = "{actual}",
     visibility = ["//visibility:public"],
 )
-""".format(name = ctx.attr.package_name, actual = ctx.attr.actual))
+""".format(name = ctx.attr.package_name, target = pub_library_target(ctx.attr.package_name), actual = ctx.attr.actual) + sdk_binding_alias(ctx.attr.package_name))
     return ctx.repo_metadata(reproducible = True)
 
 # The library repository of a package `resolve` maps, where every library

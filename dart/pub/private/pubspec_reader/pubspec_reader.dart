@@ -4,6 +4,7 @@
 //   {"ok": {"name": ..., "dependencies": [...], "sdk": ... or null,
 //           "language_version": "<major>.<minor>",
 //           "flutter": ... or null, "flutter_minimum": ... or null,
+//           "constraints": {<hosted dependency>: <its constraint>, ...},
 //           "unsatisfied": {<dependency>: <its constraint>, ...},
 //           "fields": <the whole document>}}
 //   {"error": "<the message pub would give, with its line and column>"}
@@ -240,35 +241,43 @@ Map<String, (String, VersionConstraint)> _environment(YamlMap fields) {
   return constraints;
 }
 
-/// The dependencies whose constraint excludes the version in [locked], with
-/// the constraint. One from a source other than a hosted one has no version
-/// to compare.
-Map<String, String> _unsatisfied(YamlMap fields, Map<String, Object?> locked) {
+/// Each hosted dependency's version constraint, as written: `any` for one
+/// that states none. One from another source (`path`, `git`, `sdk`) has no
+/// version to constrain.
+Map<String, (String, VersionConstraint)> _constraints(YamlMap fields) {
   final node = fields.nodes['dependencies'];
   if (node is! YamlMap) return const {};
-  final unsatisfied = <String, String>{};
+  final constraints = <String, (String, VersionConstraint)>{};
   for (final MapEntry(key: nameNode, value: spec) in node.nodes.entries) {
     final name = (nameNode as YamlNode).value as String;
-    final version = locked[name];
-    if (version is! String) continue;
     YamlNode? constraint = spec;
     if (spec is YamlMap) {
       final sources = spec.keys.where((k) => k != 'version' && k != 'hosted');
       if (sources.isNotEmpty) continue;
       constraint = spec.nodes['version'];
     }
-    final text = constraint?.value;
+    final text = constraint?.value ?? 'any';
     if (text is! String) continue;
-    final VersionConstraint parsed;
     try {
-      parsed = VersionConstraint.parse(text);
+      constraints[name] = (text, VersionConstraint.parse(text));
     } on FormatException catch (e) {
       _error('Could not parse the constraint "$text": ${e.message}', constraint!.span);
     }
-    if (!parsed.allows(Version.parse(version))) unsatisfied[name] = text;
   }
-  return unsatisfied;
+  return constraints;
 }
+
+/// Of [constraints], those excluding the version in [locked], with the
+/// constraint.
+Map<String, String> _unsatisfied(
+  Map<String, (String, VersionConstraint)> constraints,
+  Map<String, Object?> locked,
+) => {
+  for (final MapEntry(key: name, value: (text, parsed)) in constraints.entries)
+    if (locked[name] case final String version
+        when !parsed.allows(Version.parse(version)))
+      name: text,
+};
 
 Map<String, Object?> read(
   String path,
@@ -297,6 +306,7 @@ Map<String, Object?> read(
   final dependencies = _dependencies(fields, 'dependencies', name);
   final environment = _environment(fields);
   final flutter = environment['flutter'];
+  final constraints = _constraints(fields);
   return {
     'ok': {
       'name': name,
@@ -305,7 +315,11 @@ Map<String, Object?> read(
       'language_version': _languageVersion(environment['sdk']?.$2),
       'flutter': flutter?.$1,
       'flutter_minimum': _minimum(flutter?.$2)?.toString(),
-      'unsatisfied': _unsatisfied(fields, locked),
+      'constraints': {
+        for (final MapEntry(key: name, value: (text, _)) in constraints.entries)
+          name: text,
+      },
+      'unsatisfied': _unsatisfied(constraints, locked),
       'fields': _plain(fields),
     },
   };

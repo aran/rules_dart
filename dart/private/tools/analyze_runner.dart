@@ -2,7 +2,10 @@
 //
 // It writes what the analyzer found as the target's analysis report
 // (`summary_analyzer/sarif.dart`), and fails only when the report could not be
-// trusted: options it refuses, or an analyzer that failed. Findings fail the
+// trusted: options it refuses, or an analyzer that failed. The analysis
+// server runs no analyzer plugin: what the plugins the build supplies
+// (`--plugin`) report comes in a report of their own (`--plugin-report`,
+// `plugin_analyzer.dart analyze-plugins`), merged into this one. Findings fail the
 // check that reads the report (`analysis_check.dart`). Pure Dart (no shell)
 // so the action is portable to Windows. It also serves as a persistent worker
 // (see `runAnalysisAction`).
@@ -21,8 +24,10 @@ Future<Result> analyze(List<String> args, Analyzers analyzers) async {
   String? project;
   String? report;
   String? version;
+  String? pluginReport;
   final own = <String>[];
   final governing = <String>[];
+  final plugins = <String>{};
   for (var i = 0; i < args.length; i++) {
     switch (args[i]) {
       case '--host':
@@ -39,6 +44,10 @@ Future<Result> analyze(List<String> args, Analyzers analyzers) async {
         own.add(args[++i]);
       case '--governing-options':
         governing.add(args[++i]);
+      case '--plugin':
+        plugins.add(args[++i]);
+      case '--plugin-report':
+        pluginReport = args[++i];
       default:
         return (
           exitCode: 64,
@@ -59,8 +68,15 @@ Future<Result> analyze(List<String> args, Analyzers analyzers) async {
     );
   }
 
-  if (pluginRefusal(project, governing) case final refusal?) {
+  if (pluginRefusal(project, governing, supplied: plugins)
+      case final refusal?) {
     return (exitCode: 4, output: refusal);
+  }
+  if (plugins.isNotEmpty != (pluginReport != null)) {
+    return (
+      exitCode: 64,
+      output: 'analyze_runner: --plugin and --plugin-report go together\n',
+    );
   }
   final analysis = await analyzers(
     host: host,
@@ -79,6 +95,8 @@ Future<Result> analyze(List<String> args, Analyzers analyzers) async {
   final findings = [
     for (final f in analysis.findings)
       if (f.place.base == sarif.srcRoot && checked.contains(f.place.path)) f,
+    if (pluginReport != null)
+      ...sarif.readSarif(File(pluginReport).readAsStringSync()),
   ];
   File(report).writeAsStringSync(sarif.writeSarif(findings, version: version));
   // Bazel echoes any action output: a clean run stays silent, but for what

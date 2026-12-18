@@ -23,9 +23,9 @@ Load this file from your BUILD files to access the following rules:
 
 load("//dart:providers.bzl", _DartCodeAssetInfo = "DartCodeAssetInfo", _DartDataAssetInfo = "DartDataAssetInfo")
 load("//dart/private:dart_aggregate_codegen.bzl", _dart_aggregate_codegen = "dart_aggregate_codegen")
+load("//dart/private:dart_analysis_config.bzl", _dart_analysis_config = "dart_analysis_config")
 load("//dart/private:dart_analysis_options.bzl", _dart_analysis_options = "dart_analysis_options")
 load("//dart/private:dart_analysis_test.bzl", _dart_analysis_test = "dart_analysis_test")
-load("//dart/private:dart_analyze_aspect.bzl", _dart_analysis_config = "dart_analysis_config")
 load("//dart/private:dart_binary.bzl", _dart_binary = "dart_binary")
 load("//dart/private:dart_code_asset.bzl", _dart_code_asset = "dart_code_asset")
 load("//dart/private:dart_codegen.bzl", _dart_codegen = "dart_codegen")

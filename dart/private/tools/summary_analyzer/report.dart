@@ -39,6 +39,7 @@ class Reported {
     required this.correction,
     required this.url,
     required this.context,
+    this.plugin,
   });
 
   final DiagnosticSeverity severity;
@@ -46,6 +47,9 @@ class Reported {
   final String? correction, url;
   final Span span;
   final List<Context> context;
+
+  /// The analyzer plugin that reported it, or null for the analyzer.
+  final Plugin? plugin;
 
   String get file => span.file;
   int get offset => span.offset;
@@ -83,6 +87,7 @@ List<Finding> findings(List<Reported> diagnostics, Staging staging) {
           null => null,
         },
         url: d.url,
+        plugin: d.plugin,
         place: place(d.span),
         related: [
           for (final c in d.context)

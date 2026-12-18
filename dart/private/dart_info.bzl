@@ -313,6 +313,7 @@ def package_info_from_metadata(label, metadata, package_root):
         license_file = metadata.license_file,
         metadata = metadata.label,
         fetched_identity = metadata.fetched_identity,
+        dependency_constraints = getattr(metadata, "dependency_constraints", None),
     )
 
 def _dep_packages(deps):
@@ -541,6 +542,7 @@ def derived_package_info(
         license_file = pkg.license_file if license_file == None else license_file,
         metadata = pkg.metadata,
         fetched_identity = pkg.fetched_identity,
+        dependency_constraints = getattr(pkg, "dependency_constraints", None),
     )
 
 def _merged_dart_info(

@@ -65,7 +65,8 @@ def _package_metadata_init(
         link_hook_assets = (),
         linked_code_assets = (),
         license_file = None,
-        fetched_identity = None):
+        fetched_identity = None,
+        dependency_constraints = None):
     # `language_version` has no default, as for `DartPackageInfo`: an absent
     # one compiles the package at the SDK's own, so omitting it and stating
     # `""` are different intentions.
@@ -83,6 +84,7 @@ def _package_metadata_init(
         "linked_code_assets": tuple(linked_code_assets),
         "license_file": license_file,
         "fetched_identity": fetched_identity,
+        "dependency_constraints": None if dependency_constraints == None else tuple(dependency_constraints),
     }
 
 DartPackageMetadataInfo, _raw_package_metadata_info = provider(
@@ -124,6 +126,7 @@ left out, and is then empty.""",
         "linked_code_assets": "tuple[DartLinkedCodeAssetInfo]: Native code the package links into each program.",
         "license_file": "File or None: The package's license text.",
         "fetched_identity": "struct or None: What a fetcher fetched the package as, or `None` for a package built in the workspace. See `DartPackageInfo.fetched_identity`.",
+        "dependency_constraints": "tuple[tuple[str, str]] or None: The version constraint its pubspec puts on each hosted dependency, as `(name, constraint)` pairs sorted by name; `None` when its fetcher recorded none. See `DartPackageInfo.dependency_constraints`.",
     },
 )
 
@@ -315,6 +318,7 @@ merged into the analyzed target's provider.""",
         "packages": "list[DartPackageInfo]: Package records for every package the includes may reference.",
         "transitive_srcs": "depset[File]: Dart sources of those packages.",
         "transitive_resources": "depset[File]: Non-Dart `lib/` files of those packages — where a published ruleset's yaml actually lives.",
+        "data": "list[File]: Other files of this repository analysis reads beside the options, such as an analyzer plugin's own configuration file (`many_lints.yaml`), staged at their workspace paths.",
     },
 )
 

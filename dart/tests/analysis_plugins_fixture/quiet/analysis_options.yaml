@@ -1,0 +1,4 @@
+# Runs no plugin over the files below, though another options file enables one.
+linter:
+  rules:
+    - avoid_print

@@ -286,6 +286,7 @@ dart_package_metadata(
     package_name = "{package}",
     language_version = "{language_version}",
     version = "{version}",
+    dependency_constraints = {constraints},
 )
 
 dart_library(
@@ -301,6 +302,7 @@ dart_library(
             package = package,
             language_version = pubspec.language_version,
             version = pubspec.fields.get("version") or "",
+            constraints = json.encode(pubspec.constraints),
             deps = json.encode(deps),
         ))
 
@@ -416,9 +418,11 @@ def fetch_dart_kernel_source(rctx, path, prefix = "", sdk = "", build_prelude = 
 _SUMMARY_ANALYZER_SRCS = [
     "analyze.dart",
     "args.dart",
+    "commands.dart",
     "context.dart",
     "doc_imports.dart",
     "guards.dart",
+    "library_plugins.dart",
     "plugins.dart",
     "report.dart",
     "sarif.dart",

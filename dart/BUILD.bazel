@@ -1,5 +1,5 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag", "string_setting")
 load("//dart/private:build_settings.bzl", "dart_defines_flag")
 
 # The public .bzl files' `bzl_library` targets also extract their API docs
@@ -245,7 +245,7 @@ alias(
 
 # `package:analysis_server_plugin` and `package:analyzer_plugin` of the
 # resolved Dart SDK, from the same source: what an analyzer plugin of this
-# repository is built on.
+# repository is built on, which `dart_analysis_config(plugins = ...)` runs.
 alias(
     name = "analysis_server_plugin",
     actual = "//dart/analysis:analysis_server_plugin",
@@ -255,6 +255,32 @@ alias(
 alias(
     name = "analyzer_plugin",
     actual = "//dart/analysis:analyzer_plugin",
+    visibility = ["//visibility:public"],
+)
+
+# Which copy of `analyzer`, `analysis_server_plugin`, `analyzer_plugin` and
+# `_fe_analyzer_shared` a pub package's library is: `pub`, the one its lock
+# resolves, or `sdk`, the Dart SDK's own (`:analyzer` and the others,
+# `@rules_dart//dart/analysis:_fe_analyzer_shared`). Only the SDK's analyzer
+# reads its summaries, so the summary analyzer with analyzer plugins compiled
+# in is built with `sdk` (`analysis_plugin_reset`): the plugins run on it.
+# Everything else, code generators among it, has `pub`. Not a flag.
+# `scope = "target"`: every exec transition resets it, so a tool built for the
+# plugins has `pub`.
+string_setting(
+    name = "analyzer_binding",
+    build_setting_default = "pub",
+    scope = "target",
+    values = [
+        "pub",
+        "sdk",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "is_sdk_analyzer_binding",
+    flag_values = {":analyzer_binding": "sdk"},
     visibility = ["//visibility:public"],
 )
 
@@ -314,9 +340,9 @@ bzl_library(
     deps = [
         ":providers",
         "//dart/private:dart_aggregate_codegen",
+        "//dart/private:dart_analysis_config",
         "//dart/private:dart_analysis_options",
         "//dart/private:dart_analysis_test",
-        "//dart/private:dart_analyze_aspect",
         "//dart/private:dart_binary",
         "//dart/private:dart_code_asset",
         "//dart/private:dart_codegen",

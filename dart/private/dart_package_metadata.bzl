@@ -1,7 +1,7 @@
 """The `dart_package_metadata` rule: a Dart package's facts, declared once."""
 
 load("//dart:providers.bzl", "DartCodeAssetInfo", "DartDataAssetInfo", "DartPackageMetadataInfo")
-load("//dart/private:package_info.bzl", "DartLinkedCodeAssetInfo", "check_code_asset_ownership", "check_data_asset_ownership", "check_linked_code_asset_ownership", "data_assets_of", "directory_identity", "link_hook_assets_error", "local_git_identity", "purl_identity")
+load("//dart/private:package_info.bzl", "DartLinkedCodeAssetInfo", "check_code_asset_ownership", "check_data_asset_ownership", "check_linked_code_asset_ownership", "constraint_pairs", "data_assets_of", "directory_identity", "link_hook_assets_error", "local_git_identity", "purl_identity")
 load("//dart/private:package_root.bzl", "locate_package_root")
 
 visibility("//dart/...")
@@ -66,7 +66,7 @@ def unreplaced_build_hook(build_hook, assets):
         return ""
     return "hook/build.dart"
 
-def _package_metadata(ctx, fetched_identity):
+def _package_metadata(ctx, fetched_identity, dependency_constraints):
     if ctx.file.root:
         package_root = ctx.file.root.short_path.rpartition("/")[0]
     else:
@@ -101,10 +101,19 @@ def _package_metadata(ctx, fetched_identity):
         linked_code_assets = tuple(linked),
         license_file = ctx.file.license_file,
         fetched_identity = fetched_identity,
+        dependency_constraints = constraint_pairs(dependency_constraints),
     )]
 
 def _dart_package_metadata_impl(ctx):
-    return _package_metadata(ctx, fetched_identity = None)
+    # A package of the workspace states its constraints, none unless it
+    # states some: no fetcher read a pubspec for it.
+    return _package_metadata(ctx, fetched_identity = None, dependency_constraints = ctx.attr.dependency_constraints)
+
+def _recorded_constraints(ctx):
+    """The fetched package's `dependency_constraints`, or `None` when its fetcher recorded none."""
+    if not ctx.attr.dependency_constraints:
+        return None
+    return json.decode(ctx.attr.dependency_constraints)
 
 def _check_in_fetched_repository(ctx, rule_name):
     if ctx.label.repo_name == "":
@@ -117,11 +126,11 @@ def _fetched_package_metadata_impl(ctx):
     _check_in_fetched_repository(ctx, "fetched_package_metadata")
     if not ctx.attr.purl.startswith("pkg:"):
         fail("%s: `purl` is \"%s\", which is not a purl: it starts with `pkg:`." % (ctx.label, ctx.attr.purl))
-    return _package_metadata(ctx, fetched_identity = purl_identity(ctx.attr.purl))
+    return _package_metadata(ctx, fetched_identity = purl_identity(ctx.attr.purl), dependency_constraints = _recorded_constraints(ctx))
 
 def _fetched_path_package_metadata_impl(ctx):
     _check_in_fetched_repository(ctx, "fetched_path_package_metadata")
-    return _package_metadata(ctx, fetched_identity = directory_identity(ctx.attr.repository, ctx.attr.directory))
+    return _package_metadata(ctx, fetched_identity = directory_identity(ctx.attr.repository, ctx.attr.directory), dependency_constraints = _recorded_constraints(ctx))
 
 def _fetched_local_git_package_metadata_impl(ctx):
     _check_in_fetched_repository(ctx, "fetched_local_git_package_metadata")
@@ -132,7 +141,7 @@ def _fetched_local_git_package_metadata_impl(ctx):
         ctx.attr.directory,
         ctx.attr.commit,
         ctx.attr.package_path,
-    ))
+    ), dependency_constraints = _recorded_constraints(ctx))
 
 _ATTRS = {
     "package_name": attr.string(
@@ -210,7 +219,11 @@ when linking. Each `asset_id` must be \
 
 dart_package_metadata = rule(
     implementation = _dart_package_metadata_impl,
-    attrs = _ATTRS,
+    attrs = dict(_ATTRS, **{
+        "dependency_constraints": attr.string_dict(
+            doc = "The version constraint the package's pubspec puts on each hosted dependency (its `dependencies:`), by name: `any` for one it states none for. A package of the workspace states only those that matter to a rule reading them, and none unless it states some: an analyzer plugin of the workspace (`dart_analysis_config`'s `plugins`) states its constraints on `analyzer`, `analysis_server_plugin`, `analyzer_plugin` and `_fe_analyzer_shared`, which must allow the Dart SDK's own, as for a plugin from pub.",
+        ),
+    }),
     provides = [DartPackageMetadataInfo],
     doc = """Declares a Dart package's facts once: the Bazel stand-in for its `pubspec.yaml`.
 
@@ -283,10 +296,17 @@ roots are one package only when both are declared by the same one of
 fetched, or built from the same directory, by two fetchers (rules_dart's `pub`
 and rules_flutter's `flutter_pub`) into repositories of their own."""
 
+# What the fetcher recorded of the pubspec's constraints, as JSON: empty
+# when it recorded none, which `{}` (a pubspec stating none) is not.
+_FETCHED_CONSTRAINTS_ATTR = attr.string(
+    doc = "The version constraint the pubspec puts on each hosted dependency, as a JSON object by name (`read_pubspec`'s `constraints`); empty when the fetcher recorded none. Written by `make_package_metadata_content(dependency_constraints = ...)`.",
+)
+
 fetched_package_metadata = rule(
     implementation = _fetched_package_metadata_impl,
     attrs = dict(
         _ATTRS,
+        dependency_constraints = _FETCHED_CONSTRAINTS_ATTR,
         purl = attr.string(
             mandatory = True,
             doc = "The purl of the archive or git commit fetched (`pub_hosted_purl`, `pub_git_purl`).",
@@ -300,6 +320,7 @@ fetched_local_git_package_metadata = rule(
     implementation = _fetched_local_git_package_metadata_impl,
     attrs = dict(
         _ATTRS,
+        dependency_constraints = _FETCHED_CONSTRAINTS_ATTR,
         repository = _REPOSITORY_ATTR,
         directory = attr.string(
             mandatory = True,
@@ -321,6 +342,7 @@ fetched_path_package_metadata = rule(
     implementation = _fetched_path_package_metadata_impl,
     attrs = dict(
         _ATTRS,
+        dependency_constraints = _FETCHED_CONSTRAINTS_ATTR,
         repository = _REPOSITORY_ATTR,
         directory = attr.string(
             mandatory = True,

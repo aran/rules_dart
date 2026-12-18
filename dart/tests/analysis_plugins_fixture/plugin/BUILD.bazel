@@ -1,0 +1,29 @@
+load("//dart:defs.bzl", "dart_library", "dart_package_metadata")
+
+# An analyzer plugin of this repository, laid out as the Dart SDK requires of
+# one: `lib/main.dart` exposes its top-level `plugin`. It would run unchanged
+# from a `plugins: fixture_plugin: path: ...` block of an upstream workspace.
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "fixture_plugin",
+    # The constraints its pubspec would state, which the Dart SDK's own
+    # packages, which it runs on, must allow.
+    dependency_constraints = {
+        "analysis_server_plugin": "^0.3.0-dev",
+        "analyzer": ">=10.0.0 <15.0.0",
+    },
+)
+
+dart_library(
+    name = "plugin",
+    srcs = [
+        "lib/main.dart",
+        "lib/src/rules.dart",
+    ],
+    package = ":pubspec-metadata",
+    visibility = ["//dart/tests/analysis_plugins_fixture:__pkg__"],
+    deps = [
+        "//dart:analysis_server_plugin",
+        "//dart:analyzer",
+    ],
+)

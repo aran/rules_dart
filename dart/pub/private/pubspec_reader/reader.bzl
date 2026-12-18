@@ -332,7 +332,7 @@ def run_pubspec_reader(rctx, pubspec, expected_name = None, locked_versions = No
         `struct(error, refused, pubspec)`. `error` is what stops the pubspec
         being read, or None and `pubspec` is `struct(name, dependencies,
         sdk_constraint, language_version, flutter_constraint, flutter_minimum,
-        unsatisfied, fields)`. `refused` says
+        constraints, unsatisfied, fields)`. `refused` says
         whether `error` is pub's message for the pubspec, not that this host has
         no Dart SDK to read it with, which fails no fetch either.
     """
@@ -364,6 +364,7 @@ def run_pubspec_reader(rctx, pubspec, expected_name = None, locked_versions = No
         language_version = ok["language_version"],
         flutter_constraint = ok["flutter"] or "",
         flutter_minimum = ok["flutter_minimum"] or "",
+        constraints = ok["constraints"],
         unsatisfied = ok["unsatisfied"],
         fields = ok["fields"],
     ))

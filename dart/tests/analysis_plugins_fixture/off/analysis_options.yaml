@@ -1,0 +1,8 @@
+# Runs the fixture plugin with its warning rule off and its lint rule at its
+# own severity.
+plugins:
+  fixture_plugin:
+    path: ../plugin
+    diagnostics:
+      no_await: false
+      no_bad_names: true

@@ -71,11 +71,12 @@ never see different projects.
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//dart:providers.bzl", "DartAnalysisOptionsInfo", "DartAnalyzableInfo", "DartInfo")
-load("//dart/private:common.bzl", "PATH_MAPPING", "SDK_ENV", "default_language_version", "merge_package_records", "own_packages")
+load("//dart/private:analysis_plugins.bzl", "DartAnalysisPluginsInfo")
+load("//dart/private:common.bzl", "PATH_MAPPING", "SDK_ENV", "default_language_version", "merge_package_records", "own_packages", "sdk_path_from_dart")
 load("//dart/private:dart_import_check.bzl", "unloaded_srcs_report")
 load("//dart/private:dart_info.bzl", "analyzed_closure")
 load("//dart/private:dart_module.bzl", "KERNEL_TOOL_ATTR")
-load("//dart/private:dart_summary.bzl", "DartSummaryAnalyzerInfo", "SUMMARIES_FLAG", "summary_analyzer_action")
+load("//dart/private:dart_summary.bzl", "DartSummaryAnalyzerInfo", "SUMMARIES_FLAG", "summary_analyzer_action", "summary_analyzer_execution")
 load("//dart/private:exec_groups.bzl", "PORTABLE", "PORTABLE_EXEC_GROUPS", "portable_sdk")
 load("//dart/private:project_staging.bzl", "project_layout", "pubspec_stub", "stage_dart_project", "staged_pubspec_paths")
 load("//dart/private:resources.bzl", "source_analysis_resources")
@@ -106,13 +107,41 @@ DartAnalysisConfigInfo = provider(
         "options_files": "list[File]: every listed `analysis_options.yaml`, staged at its workspace path.",
         "packages": "list[DartPackageInfo]: packages the listed files `include:` by `package:` URI.",
         "files": "list[File]: those packages' sources and resources, staged for resolution only.",
+        "data": "list[File]: the listed options' `data`, staged at their workspace paths.",
+        "plugins": "struct or None: the analyzer plugins the config supplies (`analysis_plugins.bzl`): `tool`, the plugin analyzer (FilesToRunProvider); `names`, each plugin's name (list[str]); and `agreed`, a File written once the listed options are found to enable exactly those plugins, an input of every analysis running them. None without `plugins`.",
     },
 )
+
+def _check_plugin_agreement(ctx, config, plugins):
+    """Declares the check that the options `config` lists enable exactly `plugins`; returns the stamp it writes."""
+    staged = stage_config_project(ctx, config, [], [], [], ctx.label.name + ".plugins_agree", portable_sdk(ctx))
+    stamp = ctx.actions.declare_file(ctx.label.name + ".plugins_agree.stamp")
+    args = ctx.actions.args()
+    args.add("check-plugins")
+    _add_project(args, staged)
+
+    # As its user writes it, but for the canonical name of another repository.
+    repo = "@@%s" % ctx.label.repo_name if ctx.label.repo_name else ""
+    args.add("--config", "%s//%s:%s" % (repo, ctx.label.package, ctx.label.name))
+    args.add_all([f.short_path for f in config.options_files], before_each = "--listed-options")
+    args.add("--stamp", stamp)
+    ctx.actions.run(
+        executable = plugins.tool,
+        arguments = [args],
+        inputs = staged.inputs,
+        outputs = [stamp],
+        mnemonic = "DartAnalysisPlugins",
+        exec_group = PORTABLE,
+        progress_message = "Checking the analyzer plugins %{label} supplies",
+        execution_requirements = PATH_MAPPING,
+    )
+    return stamp
 
 def _dart_analysis_config_impl(ctx):
     options_files = []
     packages = []
     files = []
+    data = []
     seen = {}
     for t in ctx.attr.options:
         opts = t[DartAnalysisOptionsInfo]
@@ -140,14 +169,37 @@ def _dart_analysis_config_impl(ctx):
         options_files.append(f)
         packages.extend(opts.packages)
         files.extend(opts.transitive_srcs.to_list() + opts.transitive_resources.to_list())
+        for d in getattr(opts, "data", []):
+            if d.short_path.startswith("../"):
+                fail("%s: %s lists %s, of another repository, in `data`: only this repository's files are staged at their workspace paths." % (ctx.label, t.label, d.short_path))
+            if d.basename in (_OPTIONS_BASENAME, "pubspec.yaml"):
+                fail(("%s: %s lists `%s` in `data`. Analysis stages each `%s` from `options` and writes " +
+                      "each package's `pubspec.yaml` itself.") % (ctx.label, t.label, d.short_path, d.basename))
+            if d.short_path in seen:
+                fail("%s: `%s` is listed twice, by %s and %s." % (ctx.label, d.short_path, seen[d.short_path], t.label))
+            seen[d.short_path] = t.label
+            data.append(d)
 
+    config = struct(options_files = options_files, packages = packages, files = files, data = data)
+    plugins = None
+    if ctx.attr.plugin_analyzer:
+        analyzer = ctx.attr.plugin_analyzer[DartAnalysisPluginsInfo]
+        plugins = struct(
+            tool = analyzer.tool,
+            names = analyzer.names,
+            agreed = _check_plugin_agreement(ctx, config, analyzer),
+        )
     return [DartAnalysisConfigInfo(
         options_files = options_files,
         packages = packages,
         files = files,
+        data = data,
+        plugins = plugins,
     )]
 
-dart_analysis_config = rule(
+# `dart_analysis_config` (`dart_analysis_config.bzl`), which declares the
+# plugin analyzer it names.
+dart_analysis_config_rule = rule(
     implementation = _dart_analysis_config_impl,
     attrs = {
         "options": attr.label_list(
@@ -158,14 +210,16 @@ dart_analysis_config = rule(
             ),
             providers = [DartAnalysisOptionsInfo],
         ),
+        "plugin_analyzer": attr.label(
+            doc = "The plugin analyzer the macro declares for its `plugins`, built for the host analysis runs on.",
+            providers = [DartAnalysisPluginsInfo],
+            cfg = config.exec(PORTABLE),
+        ),
     },
+    exec_groups = PORTABLE_EXEC_GROUPS,
+    toolchains = COPY_TO_DIRECTORY_TOOLCHAINS,
     provides = [DartAnalysisConfigInfo],
-    doc = (
-        "Lists a repository's analysis options for the `dart_analyze` aspect " +
-        "and the formatting and fixes it computes. Point " +
-        "`@rules_dart//dart:analysis_config` at it under `common` in " +
-        "`.bazelrc`."
-    ),
+    doc = "Lists a repository's analysis options for the `dart_analyze` aspect; see `dart_analysis_config`.",
 )
 
 def _wrapper_options(excluded):
@@ -242,7 +296,7 @@ def stage_config_project(ctx, config, packages, files, own, name, dart_sdk_info,
     The one place a project is laid out for options to be found in: the
     `dart_analyze` aspect stages its target here for analysis, fixes and the
     format check, so none of them can see different settings for the same
-    file. Every listed `analysis_options.yaml`
+    file. Every listed `analysis_options.yaml`, and its `data`,
     sits at its workspace path under `src/`, with the packages its `include:`s
     resolve against, and the wrapper above them all ends the walk up for
     options inside the project.
@@ -265,7 +319,7 @@ def stage_config_project(ctx, config, packages, files, own, name, dart_sdk_info,
       The `stage_dart_project` struct.
     """
     packages = merge_package_records(packages + config.packages)
-    layout = project_layout(packages, files + config.files + config.options_files, own)
+    layout = project_layout(packages, files + config.files + config.options_files + config.data, own)
     own_set = {f.path: True for f in own}
 
     # Everything else under `src/` is there to resolve against, and excluded —
@@ -339,8 +393,37 @@ def _analyzer(ctx):
         },
     )
 
-def _analyze(ctx, name, staged, own, sdk_inputs, resource_set):
-    """Declares the `dart analyze` action; returns the report it writes."""
+def _analyze_plugins(ctx, name, staged, own, sdk_inputs, resource_set, plugins):
+    """Declares the action running the analyzer plugins `plugins` supplies over `own`, from source; returns the report it writes.
+
+    The analysis server runs no plugin: what they report on the target's
+    own files joins its report (`analyze_runner.dart`).
+    """
+    dart_sdk_info = portable_sdk(ctx)
+    report = ctx.actions.declare_file(name + ".plugins.sarif")
+    args = ctx.actions.args()
+    args.add("analyze-plugins")
+    _add_project(args, staged)
+    args.add_all([dart_sdk_info.dart], before_each = "--sdk", map_each = sdk_path_from_dart)
+    args.add("--sdk-version", dart_sdk_info.version)
+    args.add_all(sorted([f.short_path for f in own]), before_each = "--own")
+    args.add("--report", report)
+    ctx.actions.run(
+        executable = plugins.tool,
+        arguments = [args],
+        inputs = depset(direct = staged.inputs + [plugins.agreed], transitive = [sdk_inputs]),
+        outputs = [report],
+        mnemonic = "DartAnalyzePlugins",
+        exec_group = PORTABLE,
+        resource_set = resource_set,
+        progress_message = "Running the analyzer plugins over the Dart sources of %{label}",
+        env = SDK_ENV,
+        execution_requirements = summary_analyzer_execution(ctx, args),
+    )
+    return report
+
+def _analyze(ctx, name, staged, own, sdk_inputs, resource_set, plugins):
+    """Declares the `dart analyze` action, and the plugins' beside it; returns the report it writes."""
     dart_sdk_info = portable_sdk(ctx)
     report = ctx.actions.declare_file(name + ".sarif")
     analyzer = _analyzer(ctx)
@@ -350,10 +433,15 @@ def _analyze(ctx, name, staged, own, sdk_inputs, resource_set):
     _add_checked_files(args, ctx.attr._analysis_config[DartAnalysisConfigInfo], own)
     args.add("--sdk-version", dart_sdk_info.version)
     args.add("--report", report)
+    plugin_reports = []
+    if plugins:
+        plugin_reports.append(_analyze_plugins(ctx, name, staged, own, sdk_inputs, resource_set, plugins))
+        args.add_all(plugins.names, before_each = "--plugin")
+        args.add_all(plugin_reports, before_each = "--plugin-report")
     ctx.actions.run(
         executable = ctx.executable._analyze_tool,
         arguments = [analyzer.startup, args],
-        inputs = depset(direct = staged.inputs, transitive = [sdk_inputs]),
+        inputs = depset(direct = staged.inputs + plugin_reports, transitive = [sdk_inputs]),
         tools = analyzer.tools,
         outputs = [report],
         mnemonic = "DartAnalyze",
@@ -365,13 +453,19 @@ def _analyze(ctx, name, staged, own, sdk_inputs, resource_set):
     )
     return report
 
-def _analyze_against_summaries(ctx, name, inputs, analyzer):
+def _analyze_against_summaries(ctx, name, inputs, analyzer, plugins):
     """Declares the analysis of a target's own files against the summaries of what it depends on; returns the report it writes.
 
     `inputs` is the target's `summary_analysis_inputs`: an edit that leaves a
-    dependency's summary unchanged does not re-run this action.
+    dependency's summary unchanged does not re-run this action. With the
+    analyzer plugins `plugins` supplies, the plugin analyzer runs in place of
+    the summary analyzer.
     """
     report = ctx.actions.declare_file(name + ".sarif")
+    all_inputs = inputs.inputs
+    if plugins:
+        analyzer = struct(tool = plugins.tool)
+        all_inputs = depset([plugins.agreed], transitive = [all_inputs])
     args = ctx.actions.args()
     args.add("analyze")
     args.add_all([inputs.project], before_each = "--project", map_each = _project_dir, expand_directories = False)
@@ -384,7 +478,7 @@ def _analyze_against_summaries(ctx, name, inputs, analyzer):
         ctx,
         analyzer,
         args,
-        inputs.inputs,
+        all_inputs,
         [report],
         "DartAnalyze",
         "Analyzing Dart sources of %{label} against summaries",
@@ -761,9 +855,9 @@ def _dart_analyze_aspect_impl(target, ctx):
             inputs = _summary_inputs(ctx, target, name + ".summaries", selected)
             if inputs.error != None:
                 fail(inputs.error)
-            report = _analyze_against_summaries(ctx, name, inputs, analyzer)
+            report = _analyze_against_summaries(ctx, name, inputs, analyzer, config.plugins)
         else:
-            report = _analyze(ctx, name, staged, own.values(), sdk_inputs, resource_set)
+            report = _analyze(ctx, name, staged, own.values(), sdk_inputs, resource_set, config.plugins)
         groups["dart_analyze_sarif"] = depset([report])
         groups["dart_analyze"] = depset([_analysis_check(ctx, name, report)])
     if NO_FORMAT_TAG not in tags:

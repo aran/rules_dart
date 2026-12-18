@@ -39,6 +39,13 @@ pub.from_lock(
 )
 use_repo(pub, "pub_deps")
 
+# analysis/plugin: the analyzer plugin the root `analysis_config` supplies,
+# `many_lints`, from the lock `dart pub get` writes beside its pubspec.
+pub.from_lock(
+    name = "pub_deps",
+    lock = "//analysis/plugin:pubspec.lock",
+)
+
 # shared_lint_rules: a module sharing a lint ruleset, which its options file
 # includes by `package:` URI.
 bazel_dep(name = "lint_rules", version = "0.0.0")

@@ -11,6 +11,8 @@ import 'package:analyzer/source/error_processor.dart';
 import 'package:analyzer/source/file_source.dart';
 import 'package:analyzer/source/line_info.dart';
 import 'package:analyzer/src/analysis_options/analysis_options_parser.dart';
+import 'package:analyzer/src/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/src/dart/analysis/byte_store.dart';
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 import 'package:analyzer/src/generated/engine.dart';
 import 'package:analyzer/src/manifest/manifest_validator.dart';
@@ -26,6 +28,7 @@ import 'args.dart';
 import 'context.dart';
 import 'doc_imports.dart';
 import 'guards.dart';
+import 'library_plugins.dart';
 import 'plugins.dart';
 import 'report.dart';
 import 'sarif.dart';
@@ -33,12 +36,18 @@ import 'sarif.dart';
 var _rulesRegistered = false;
 
 /// Analyzes `--project`, writing what it finds to `--report`
-/// (`sarif.dart`): fails only where the report could not be trusted.
-Future<Result> analyze(Args args) async {
+/// (`sarif.dart`), with what [plugins] report: fails only where the report
+/// could not be trusted.
+Future<Result> analyze(Args args, {LibraryPlugins? plugins}) async {
   final project = args.one('project');
   final reportPath = args.one('report');
   final version = args.one('sdk-version');
-  if (pluginRefusal(project, args.all('governing-options')) case final r?) {
+  if (pluginRefusal(
+        project,
+        args.all('governing-options'),
+        supplied: plugins?.names ?? const {},
+      )
+      case final r?) {
     return (exitCode: 4, output: r);
   }
   if (!_rulesRegistered) {
@@ -50,19 +59,27 @@ Future<Result> analyze(Args args) async {
   AnalysisEngine.instance.instrumentationService = exceptions;
   final collection = newCollection(args);
   final diagnostics = <Reported>[];
+  final pluginDiagnostics = <Reported>[];
   final refusals = <String>[];
-  // The files it checks, by the absolute paths the analyzer gives them: the
-  // project's own files and the options that may govern them. A legacy
-  // plugin's options make an analysis context the staged exclusions do not
-  // reach, of files that are not this target's.
-  if (args.all('own').isEmpty) throw ArgsException('give `--own`');
-  final checked = {
-    for (final path in [...args.all('own'), ...args.all('governing-options')])
-      p.join(project, 'src', p.joinAll(path.split('/'))),
-  };
+  final checked = _checked(args, project);
   try {
     for (final context in collection.contexts) {
-      await _analyzeContext(context, checked, diagnostics, refusals);
+      final libraries = await _analyzeContext(
+        context,
+        checked,
+        diagnostics,
+        refusals,
+      );
+      if (plugins != null) {
+        await _diagnose(
+          plugins,
+          context,
+          libraries,
+          checked,
+          pluginDiagnostics,
+          refusals,
+        );
+      }
     }
   } catch (e, stack) {
     refusals.add(crashed(e, stack));
@@ -73,8 +90,8 @@ Future<Result> analyze(Args args) async {
   refusals.addAll(exceptions.refusals);
 
   final staging = Staging(project);
-  final found = findings(
-    withoutUnresolvedDocImports(
+  final found = findings([
+    ...withoutUnresolvedDocImports(
       diagnostics,
       project: project,
       code: (d) => d.code,
@@ -83,8 +100,8 @@ Future<Result> analyze(Args args) async {
       line: (d) => d.line,
       column: (d) => d.column,
     ),
-    staging,
-  );
+    ...pluginDiagnostics,
+  ], staging);
   if (refusals.isNotEmpty) {
     // What it found besides, which the refusals leave in doubt.
     final out = StringBuffer(found.isEmpty ? '' : '${report(found)}\n');
@@ -98,7 +115,144 @@ Future<Result> analyze(Args args) async {
   return (exitCode: 0, output: '');
 }
 
-Future<void> _analyzeContext(
+/// The files an analysis checks, by the absolute paths the analyzer gives
+/// them: the project's own files (`--own`) and the options governing
+/// them (`--governing-options`). A legacy plugin's options make an analysis
+/// context the staged exclusions do not reach, of files that are not this
+/// target's.
+Set<String> _checked(Args args, String project) {
+  if (args.all('own').isEmpty) throw ArgsException('give `--own`');
+  return {
+    for (final path in [...args.all('own'), ...args.all('governing-options')])
+      p.join(project, 'src', p.joinAll(path.split('/'))),
+  };
+}
+
+/// Adds what [plugins] report on each of [libraries] to [out], or a refusal
+/// for a plugin that crashed.
+Future<void> _diagnose(
+  LibraryPlugins plugins,
+  DriverBasedAnalysisContext context,
+  List<String> libraries,
+  Set<String> checked,
+  List<Reported> out,
+  List<String> refusals,
+) async {
+  for (final library in libraries) {
+    try {
+      out.addAll(await plugins.diagnose(context, library, checked));
+    } on PluginCrash catch (e) {
+      refusals.add('$e');
+    } catch (e, stack) {
+      refusals.add(crashed(e, stack, path: library));
+    }
+  }
+}
+
+/// What [plugins] alone report on `--project`'s own files (`--own`), every
+/// dependency analyzed from its source with the SDK at `--sdk`, written to
+/// `--report`: for an analysis whose analyzer, the analysis server, runs no
+/// plugin. Fails only where the report could not be trusted.
+Future<Result> analyzePlugins(Args args, LibraryPlugins plugins) async {
+  final project = args.one('project');
+  final sdk = args.one('sdk');
+  final version = args.one('sdk-version');
+  if (sdkMismatch(sdk, version) case final mismatch?) {
+    return (exitCode: 4, output: mismatch);
+  }
+  final exceptions = ExceptionRecorder();
+  final previous = AnalysisEngine.instance.instrumentationService;
+  AnalysisEngine.instance.instrumentationService = exceptions;
+  final checked = _checked(args, project);
+  final collection = AnalysisContextCollectionImpl(
+    includedPaths: [p.normalize(p.absolute(project))],
+    sdkPath: sdk,
+    byteStore: MemoryByteStore(),
+    resourceProvider: PhysicalResourceProvider.INSTANCE,
+  );
+  final diagnostics = <Reported>[];
+  final refusals = <String>[];
+  try {
+    for (final context in collection.contexts) {
+      final libraries = <String>[];
+      for (final path in context.contextRoot.analyzedFiles().toList()..sort()) {
+        if (!checked.contains(path) || !file_paths.isDart(p.context, path)) {
+          continue;
+        }
+        final file = context.currentSession.getFile(path);
+        if (file is FileResult && !file.isLibrary) continue;
+        libraries.add(path);
+      }
+      await _diagnose(
+        plugins,
+        context,
+        libraries,
+        checked,
+        diagnostics,
+        refusals,
+      );
+    }
+  } catch (e, stack) {
+    refusals.add(crashed(e, stack));
+  } finally {
+    AnalysisEngine.instance.instrumentationService = previous;
+    await collection.dispose();
+  }
+  refusals.addAll(exceptions.refusals);
+  final staging = Staging(project);
+  if (refusals.isNotEmpty) {
+    return (exitCode: 4, output: staging.unstage('${refusals.join('\n')}\n'));
+  }
+  File(args.one('report')).writeAsStringSync(
+    writeSarif(findings(diagnostics, staging), version: version),
+  );
+  return (exitCode: 0, output: '');
+}
+
+/// Checks that the options files `--listed-options` names (each the
+/// workspace path of one staged at `<--project>/src/<path>`) enable, in a top-level
+/// `plugins:` section, every plugin of [supplied] and no other, and writes
+/// `--stamp`: the `dart_analysis_config` `--config` supplies a plugin for the
+/// options that enable it, and only for them.
+Result checkPlugins(Args args, Set<String> supplied) {
+  final config = args.one('config');
+  final enabled = enabledPlugins(
+    args.one('project'),
+    args.all('listed-options'),
+  );
+  final problems = <String>[];
+  final named = <String>{};
+  for (final MapEntry(key: path, value: plugins) in enabled.entries) {
+    named.addAll(plugins.current.keys);
+    for (final name in plugins.current.keys) {
+      if (!supplied.contains(name)) {
+        problems.add(
+          '$path enables the analyzer plugin `$name` (`plugins:`), which '
+          '$config does not supply. Add the library of its package (its '
+          '`lib/main.dart`) to that config\'s `plugins`, or remove the plugin '
+          'from the options.',
+        );
+      }
+    }
+  }
+  for (final name in supplied.difference(named).toList()..sort()) {
+    problems.add(
+      '$config supplies the analyzer plugin `$name`, which no options file '
+      'it lists enables. Enable it in a top-level `plugins:` section of the '
+      'options of the files it should check, or remove it from `plugins`.',
+    );
+  }
+  if (problems.isNotEmpty) {
+    return (exitCode: 4, output: '${problems.join('\n')}\n');
+  }
+  File(args.one('stamp')).writeAsStringSync('');
+  return (exitCode: 0, output: '');
+}
+
+/// Analyzes the files of [context] among [checked] into [diagnostics],
+/// adding to [refusals] what makes the answer untrustworthy; returns the
+/// libraries among them (not their parts).
+Future<List<String>> _analyzeContext(
   DriverBasedAnalysisContext context,
   Set<String> checked,
   List<Reported> diagnostics,
@@ -201,6 +355,7 @@ Future<void> _analyzeContext(
     );
   }
   refusals.addAll(await summaryLosses(context, libraries, diagnostics));
+  return libraries;
 }
 
 /// What an analyzer crash leaves: no diagnostics for its library at all.

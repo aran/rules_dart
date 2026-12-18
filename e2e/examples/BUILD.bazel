@@ -5,6 +5,7 @@ load(
     "dart_library",
     "dart_package_metadata",
 )
+load("//analysis/plugin:binding_test.bzl", "analyzer_binding_test")
 
 # Each top-level directory is one example (README.md), and fixtures/ holds
 # their edge cases. Each file is analyzed under the nearest options file above
@@ -14,6 +15,7 @@ dart_analysis_config(
     options = [
         ":options",
         "//analysis/pkg_wide:options",
+        "//analysis/plugin:options",
         "//analysis/wide:options",
         "//analysis:options",
         "//builders:options",
@@ -22,6 +24,7 @@ dart_analysis_config(
         "//fixtures/analysis_failure/fmt_unresolved:options",
         "//fixtures/analysis_failure/nested:loud_options",
         "//fixtures/analysis_failure/nested:options",
+        "//fixtures/analysis_failure/plugin_findings:options",
         "//fixtures/analysis_failure/undeclared_include:options",
         "//fixtures/analysis_failure/unresolved_ruleset:options",
         "//fixtures/analysis_failure/vga:options",
@@ -31,6 +34,18 @@ dart_analysis_config(
         "//shared_lint_rules:options",
         "//web/per_compiler:options",
     ],
+    # The analyzer plugin `analysis/plugin` and
+    # `fixtures/analysis_failure/plugin_findings` enable, from pub.
+    plugins = ["@pub_deps//:many_lints"],
+)
+
+# The analyzer plugin runs on the Dart SDK's own `analyzer`, which reads its
+# summaries, while the code generators of the same build keep the lock's.
+analyzer_binding_test(
+    name = "analyzer_binding_test",
+    size = "small",
+    codegen = "//builders/json_serializable:json_serializable_fixture",
+    target_under_test = ":analysis_config.plugin_analyzer",
 )
 
 # The lint ruleset is a pub package the options file includes by `package:`

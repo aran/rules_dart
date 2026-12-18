@@ -1,0 +1,4 @@
+# The `many_lints` plugin's own configuration, which it reads from the root of
+# the package it checks.
+rules:
+  avoid_duplicate_cascades: true

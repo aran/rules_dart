@@ -182,12 +182,14 @@ target_runtime = rule(
 _EXTRA_DART_DEFINES = str(Label("//dart:extra_dart_defines"))
 _IMPORT_CHECK = str(Label("//dart/private:import_check"))
 _ANALYSIS_SUMMARIES = str(Label("//dart:analysis_summaries"))
+_ANALYZER_BINDING = str(Label("//dart:analyzer_binding"))
 
 def _dart_tool_reset_impl(settings, attr):
     return _non_dart_transition_impl(settings, attr) | {
         _EXTRA_DART_DEFINES: [],
         _IMPORT_CHECK: False,
         _ANALYSIS_SUMMARIES: False,
+        _ANALYZER_BINDING: "pub",
     }
 
 # `non_dart_transition`, no command-line declarations, and neither import
@@ -197,9 +199,25 @@ def _dart_tool_reset_impl(settings, attr):
 # that reaches them compiles. Their libraries depend on neither `kernel_tool`,
 # which checks imports, nor the summary analyzer, which is compiled with it.
 # Both settings are universal, so the exec configuration of a tool is this one
-# too: every tool, the summary analyzer among them, is built once, in it.
+# too: every tool, the summary analyzer among them, is built once, in it. The
+# analyzer binding (`analyzer_binding`) is reset to its default too: only
+# `analysis_plugin_reset` sets it.
 dart_tool_reset = transition(
     implementation = _dart_tool_reset_impl,
     inputs = WEB_PLATFORM_SETTINGS,
-    outputs = WEB_PLATFORM_SETTINGS + [_TRACK_CREATION_LOCATIONS, _MODULE_DEFINES, _EXTRA_DART_DEFINES, _IMPORT_CHECK, _ANALYSIS_SUMMARIES],
+    outputs = WEB_PLATFORM_SETTINGS + [_TRACK_CREATION_LOCATIONS, _MODULE_DEFINES, _EXTRA_DART_DEFINES, _IMPORT_CHECK, _ANALYSIS_SUMMARIES, _ANALYZER_BINDING],
+)
+
+def _analysis_plugin_reset_impl(settings, attr):
+    return _dart_tool_reset_impl(settings, attr) | {_ANALYZER_BINDING: "sdk"}
+
+# `dart_tool_reset`, on the Dart SDK's own analyzer packages
+# (`analyzer_binding`): for the summary analyzer with analyzer plugins
+# compiled in (`analysis_plugins.bzl`), which runs them on the analyzer that
+# reads the SDK's summaries. The tools it reaches are rules_dart's, configured
+# by `dart_tool_reset` back to the one configuration of every tool.
+analysis_plugin_reset = transition(
+    implementation = _analysis_plugin_reset_impl,
+    inputs = WEB_PLATFORM_SETTINGS,
+    outputs = WEB_PLATFORM_SETTINGS + [_TRACK_CREATION_LOCATIONS, _MODULE_DEFINES, _EXTRA_DART_DEFINES, _IMPORT_CHECK, _ANALYSIS_SUMMARIES, _ANALYZER_BINDING],
 )

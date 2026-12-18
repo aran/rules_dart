@@ -1,0 +1,4 @@
+# Runs the `many_lints` analyzer plugin, whose rules its own configuration
+# file at the package root, `many_lints.yaml`, turns on.
+plugins:
+  many_lints: ^1.2.0

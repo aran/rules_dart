@@ -97,20 +97,71 @@ void main() {
     );
   });
 
-  test('refuses a code documented at two places', () {
-    final other = Finding(
+  test('keeps a plugin\'s rule apart from a lint sharing its code', () {
+    // An analyzer plugin's rules are a tool component of their own, so its
+    // `b_info`, undocumented, is not the analyzer's documented `b_info`;
+    // `dart analyze --format=json` documents each diagnostic on its own.
+    final plugin = Finding(
       code: 'b_info',
-      severity: 'INFO',
-      type: 'LINT',
-      message: 'm',
+      severity: 'WARNING',
+      type: 'STATIC_WARNING',
+      message: 'From a plugin.',
       correction: null,
-      url: 'https://elsewhere',
+      url: null,
       place: _place('pkg/lib/d.dart', 1),
       related: const [],
+      plugin: Plugin('some_plugin', '1.2.0'),
     );
+    final log = writeSarif([...findings, plugin], version: '0');
+    final run = ((jsonDecode(log) as Map)['runs'] as List).single as Map;
+    final tool = run['tool'] as Map;
     expect(
-      () => writeSarif([...findings, other], version: '0'),
-      throwsStateError,
+      [
+        for (final r in (tool['driver'] as Map)['rules'] as List)
+          [(r as Map)['id'], r['helpUri']],
+      ],
+      [
+        ['a_warning', 'https://dart.dev/diagnostics/a_warning'],
+        ['b_info', 'https://dart.dev/diagnostics/b_info'],
+        ['options_error', 'https://dart.dev/diagnostics/options_error'],
+        ['sdk_note', 'https://dart.dev/diagnostics/sdk_note'],
+      ],
+    );
+    expect(tool['extensions'], [
+      {
+        'name': 'some_plugin',
+        'version': '1.2.0',
+        'rules': [
+          {'id': 'b_info'},
+        ],
+      },
+    ]);
+    final fromPlugin = (run['results'] as List).singleWhere(
+      (r) => (r as Map)['message']['text'] == 'From a plugin.',
+    ) as Map;
+    expect(fromPlugin['ruleId'], 'b_info');
+    expect(fromPlugin['rule'], {
+      'id': 'b_info',
+      'index': 0,
+      'toolComponent': {'index': 0},
+    });
+    expect(fromPlugin.containsKey('ruleIndex'), isFalse);
+    expect(writeSarif(readSarif(log), version: '0'), log);
+    expect(
+      readSarif(log).singleWhere((f) => f.plugin != null).plugin!.name,
+      'some_plugin',
+    );
+    final json = dartAnalyzeJson(readSarif(log))['diagnostics'] as List;
+    expect(
+      {
+        for (final d in json)
+          if ((d as Map)['code'] == 'b_info')
+            d['problemMessage']: d['documentation'],
+      },
+      {
+        'b_info here.': 'https://dart.dev/diagnostics/b_info',
+        'From a plugin.': null,
+      },
     );
   });
 

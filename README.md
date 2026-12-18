@@ -1941,8 +1941,9 @@ target was analyzed: against summaries, from source, or from source with
 `--@rules_dart//dart:analysis_worker=false`.
 
 The action writing the report fails instead, and writes none, when the report
-couldn't be trusted: options that enable an analyzer plugin, a refusal of
-analysis against summaries (below), or an analyzer that crashed.
+couldn't be trusted: options that enable a legacy analyzer plugin or one the
+config doesn't supply (see [Analyzer plugins](#analyzer-plugins)), a refusal
+of analysis against summaries (below), or an analyzer or plugin that crashed.
 
 `@rules_dart//dart/analysis:sarif_to_json` prints a report as
 `dart analyze --format=json` would, each file named as the report names it:
@@ -2044,13 +2045,129 @@ judges the code against the version the package compiles at.
 `// ignore:` comments and `analyzer: errors:` settings work as in an IDE. To skip
 a whole target, tag it `no-dart-analyze`.
 
-Analyzer plugins don't run. A plugin is fetched with `pub` and runs as a
-program of its own, which a build action can't do, and without it the analysis
-would report less than the options ask for. So the analysis fails for a target
-whose options enable one, including through an `include:`. Legacy plugins,
-under `analyzer: plugins:`, are deprecated since Dart 3.13.2 and not supported.
-Plugins under a top-level `plugins:` are not supported yet. Remove the plugin
-from the options, or tag the targets they govern `no-dart-analyze`.
+### Analyzer plugins
+
+An analyzer plugin (the top-level `plugins:` section of
+`analysis_options.yaml`, built on `package:analysis_server_plugin`) runs when
+the `dart_analysis_config` supplies it. `dart analyze` fetches a plugin with
+`pub` and runs it as a program of its own, which a build action can't do.
+Here the build compiles it into the analysis instead, so list the library of
+each plugin's package in `plugins`:
+
+```starlark
+dart_analysis_config(
+    name = "analysis_config",
+    options = [":analysis_options"],
+    plugins = [
+        "@pub_deps//:many_lints",  # from a lock, like any pub package
+        "//tools/lints",           # a plugin of this repository
+    ],
+)
+```
+
+Enable a plugin in the options as you would without Bazel:
+
+```yaml
+# analysis_options.yaml
+plugins:
+  many_lints: ^1.2.0
+  my_lints:
+    path: tools/lints
+    diagnostics:
+      no_bad_names: error
+```
+
+The version, `path:` or `git:` there is not read: the plugin is the one the
+build supplies, at the version its lock resolves. To get a plugin from pub, add
+it to a `pubspec.yaml` whose lock a `pub.from_lock()` reads (as a
+`dev_dependency`, say) and run `dart pub get`. Everything else in the options
+works as in `dart analyze`. Each file is checked by the plugins that its
+nearest options file enables, with the rules and severities that file's
+`diagnostics:` gives. A rule a plugin registers as a warning runs unless turned
+off, and one it registers as a lint runs only when turned on. A diagnostic an
+`// ignore: <plugin>/<code>` comment names is left out.
+
+A plugin's diagnostics are in the report as `dart analyze --format=json`
+reports them: the code is the rule's own (`no_bad_names`, without the plugin's
+name), the type is `STATIC_WARNING`, and there is no documentation link. In
+the SARIF, each plugin is a tool component of its own (`tool.extensions`,
+named for the plugin, with its version when known), holding its rules, so a
+plugin's rule never merges with one of the analyzer's that has the same code.
+
+Each plugin the listed options enable must be in `plugins`, and each plugin in
+`plugins` must be enabled by a listed options file. Otherwise the build fails,
+naming the plugin and the fix. Options enabling a plugin the config doesn't
+supply fail the analysis of the targets they govern, as do options enabling a
+legacy plugin (`analyzer: plugins:`, deprecated since Dart 3.13.2), which never
+runs. Remove the plugin from the options, or tag the targets they govern
+`no-dart-analyze`.
+
+A plugin's package must be laid out as the Dart SDK requires: its top-level
+`plugin`, a `Plugin`, in `lib/main.dart`. A plugin of your own is a
+`dart_library` of that package, built on `@rules_dart//dart:analysis_server_plugin`
+and `@rules_dart//dart:analyzer`. It is the same code an upstream workspace
+runs from a `plugins: <name>: path:` block, so it works there unchanged.
+
+```starlark
+# tools/lints/BUILD.bazel
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "my_lints",
+)
+
+dart_library(
+    name = "lints",
+    srcs = glob(["lib/**/*.dart"]),
+    package = ":pubspec-metadata",
+    deps = [
+        "@rules_dart//dart:analysis_server_plugin",
+        "@rules_dart//dart:analyzer",
+    ],
+)
+```
+
+A plugin runs on the analyzer that resolved the library it checks, and only
+the Dart SDK's own analyzer reads the SDK's summaries. So every plugin is built
+on the SDK's own `analyzer`, `analysis_server_plugin`, `analyzer_plugin` and
+`_fe_analyzer_shared`, built from the source of the SDK the build uses, never
+on the copies its lock resolves. A plugin from pub depends on pub's; in the
+program that runs it, rules_dart swaps those for the SDK's. Nothing else in the
+build is swapped: code generators keep the `analyzer` their lock resolves.
+
+The SDK's packages are prereleases of the ones on pub (Dart 3.14.3 has
+`analyzer` 14.6.0-dev). A package a plugin reaches whose pubspec excludes the
+SDK's version of one of them fails the build, as pub would refuse it, naming
+the plugin, its constraint and the SDK's version. Upgrade the plugin in its
+lock, or use a Dart SDK whose packages it allows. A constraint like `^14.6.0`
+excludes `14.6.0-dev`, as in pub. A plugin of your own states the constraints
+of its pubspec in its `dart_package_metadata`'s `dependency_constraints`, and
+is held to them the same way. A package fetched by a rule set whose fetcher
+didn't record its pubspec's constraints can't be checked, so a plugin reaching
+one is refused, naming it.
+
+Against summaries, the plugins are compiled into the summary analyzer, which
+runs every plugin a library's options enable on the library it has resolved.
+From source (`--@rules_dart//dart:analysis_summaries=false`), the analysis
+server still runs no plugin, and the same program runs them beside it, from
+source, adding what they report to the server's report. Either way, a config
+without plugins builds nothing more.
+
+A plugin sees what the analysis stages: the target's own files, the packages
+it depends on, and the listed options files. A plugin that reads a
+configuration file of its own, as `many_lints` reads `many_lints.yaml` from
+the root of the package it checks, finds it when the `dart_analysis_options`
+lists it in `data`. Each file there is staged at its workspace path, where the
+plugin looks for it outside Bazel:
+
+```starlark
+dart_analysis_options(
+    name = "analysis_options",
+    src = "analysis_options.yaml",
+    data = ["many_lints.yaml"],
+)
+```
+
+`@rules_dart//dart/fix` doesn't apply a plugin's fixes.
 
 ### Analysis against summaries
 

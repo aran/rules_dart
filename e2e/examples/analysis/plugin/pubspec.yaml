@@ -1,0 +1,12 @@
+name: analysis_plugin_example
+publish_to: none
+environment:
+  sdk: ^3.14.0
+dev_dependencies:
+  # The lint plugin the analysis options enable, as an upstream workspace
+  # depends on it; under Bazel this lock is what decides its version.
+  many_lints: ^1.2.0
+  # At the versions the other locks of this workspace have: a build has one
+  # version of each package.
+  _fe_analyzer_shared: 111.0.0
+  analyzer: 14.7.0

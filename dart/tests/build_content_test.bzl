@@ -8,7 +8,7 @@ and `package:test`'s runner wherever `test` is in its cycle.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load("//dart/pub:pub_lock_package.bzl", "make_pub_library_build_content", "make_pub_member_build_content")
+load("//dart/pub:pub_lock_package.bzl", "make_pub_library_build_content", "make_pub_member_build_content", "pub_hosted_source")
 load(":small_suite.bzl", "small_unittest_suite")
 
 _RULES = "@other_rules//pub:generated.bzl"
@@ -29,6 +29,30 @@ def _member_test_impl(ctx):
         '        exclude = ["lib/**/*.dart"],\n',
         '    package = ":pubspec-metadata",\n    visibility = ["//visibility:public"],\n)\n',
     )
+
+    # The constraints of its pubspec, for whatever reads them
+    # (`dart_analysis_config`'s check of its analyzer plugins).
+    _contains(
+        env,
+        make_pub_member_build_content("glyphs", "3.13", "1.0.0", dependency_constraints = {"meta": "^1.0.0", "analyzer": "any"}),
+        '    dependency_constraints = {\n        "analyzer": "any",\n        "meta": "^1.0.0",\n    },\n',
+    )
+
+    # A fetched package's, as JSON, so a pubspec stating none (`{}`) is told
+    # apart from a fetcher recording none, which writes nothing.
+    source = pub_hosted_source("glyphs", "1.0.0", "a" * 64)
+    _contains(
+        env,
+        make_pub_member_build_content("glyphs", "3.13", "1.0.0", source = source, dependency_constraints = {"meta": "^1.0.0"}),
+        '    dependency_constraints = "{\\"meta\\":\\"^1.0.0\\"}",\n',
+    )
+    _contains(
+        env,
+        make_pub_member_build_content("glyphs", "3.13", "1.0.0", source = source, dependency_constraints = {}),
+        '    dependency_constraints = "{}",\n',
+    )
+    unrecorded = make_pub_member_build_content("glyphs", "3.13", "1.0.0", source = source)
+    asserts.true(env, "dependency_constraints" not in unrecorded, unrecorded)
 
     # Another fetcher's rule, with its attributes, loads and targets, states the
     # same facts.
@@ -121,6 +145,35 @@ def _library_test_impl(ctx):
     ]:
         asserts.true(env, content.index(loads) < content.index("\n\n"), content)
         asserts.true(env, content.endswith(targets), content)
+
+    # A package the Dart SDK also builds is pub's under its own name only
+    # where the analyzer binding is `pub`; another fetcher's library of it
+    # too.
+    for content in [
+        make_pub_library_build_content("analyzer", members = ["@m//:analyzer"]),
+        make_pub_library_build_content("analyzer", members = ["@m//:analyzer"], rule = (_RULES, "plugin_library")),
+    ]:
+        _contains(
+            env,
+            content,
+            '    name = "analyzer__pub",\n',
+            '\nalias(\n    name = "analyzer",\n    actual = select({\n        "@rules_dart//dart:is_sdk_analyzer_binding": "@rules_dart//dart:analyzer",\n        "//conditions:default": ":analyzer__pub",\n    }),\n',
+        )
+
+    # A cycle whose first package the Dart SDK also builds: its other packages
+    # alias the pub library that builds the cycle, never the SDK's copy the
+    # owner's name may be, from the label of the owner's library by its name.
+    _contains(
+        env,
+        make_pub_library_build_content("dart_style", owner = "@l__analyzer//:analyzer"),
+        '\nalias(\n    name = "dart_style",\n    actual = "@l__analyzer//:analyzer__pub",\n',
+    )
+    _contains(
+        env,
+        make_pub_library_build_content("_fe_analyzer_shared", owner = "@l//:x"),
+        '\nalias(\n    name = "_fe_analyzer_shared__pub",\n    actual = "@l//:x",\n',
+        '"@rules_dart//dart:is_sdk_analyzer_binding": "@rules_dart//dart/analysis:_fe_analyzer_shared",',
+    )
     return unittest.end(env)
 
 def _test_runner_in_any_cycle_test_impl(ctx):

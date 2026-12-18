@@ -54,6 +54,9 @@ def read_pubspec(rctx, package_name, version = "", pubspec = "pubspec.yaml", loc
           inclusive or not, pub_semver's `VersionRange.min`: `3.22.0` for
           `>=3.22.0 <4.0.0`, `^3.22.0`, `>3.22.0` or `3.22.0`. "" for no
           constraint, `any`, an upper bound alone, or a range nothing satisfies.
+        - `constraints`: each hosted dependency's version constraint, as
+          written, by name: `any` for one stating none. One from another
+          source (`path`, `git`, `sdk`) has none.
         - `unsatisfied`: of the dependencies in `locked_versions`, those whose
           constraint excludes that version, each with the constraint.
         - `fields`: the whole document as JSON values (dicts, lists, strings,

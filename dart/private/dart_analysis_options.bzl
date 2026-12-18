@@ -40,6 +40,7 @@ def _dart_analysis_options_impl(ctx):
             packages = collect_packages(ctx.attr.deps),
             transitive_srcs = collect_transitive_srcs(ctx.attr.deps),
             transitive_resources = collect_transitive_resources(ctx.attr.deps),
+            data = ctx.files.data,
         ),
     ]
 
@@ -59,6 +60,19 @@ dart_analysis_options = rule(
                 "library."
             ),
             providers = [DartInfo],
+        ),
+        "data": attr.label_list(
+            doc = (
+                "Other files the analysis reads beside the options file, each " +
+                "staged at its workspace path, as the analyzer and its " +
+                "plugins find it outside Bazel: the configuration file of an " +
+                "analyzer plugin the options enable, which the plugin reads " +
+                "from the root of the package it checks (`many_lints.yaml` " +
+                "beside the package's `pubspec.yaml`), say. Files of this " +
+                "repository; not an `analysis_options.yaml` or a " +
+                "`pubspec.yaml`, which analysis stages itself."
+            ),
+            allow_files = True,
         ),
     },
     doc = (

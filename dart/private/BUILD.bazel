@@ -1,6 +1,6 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_setting", "string_list_setting", "string_setting")
-load(":dart_analyze_aspect.bzl", "dart_analysis_config")
+load(":dart_analyze_aspect.bzl", "dart_analysis_config_rule")
 load(":dart_module.bzl", "vm_kernel_sdk", "vm_program_kernel_sdk")
 load(":dart_summary.bzl", "summary_analyzer")
 load(":runtime.bzl", "target_runtime")
@@ -243,6 +243,31 @@ bzl_library(
 )
 
 bzl_library(
+    name = "analysis_plugins",
+    srcs = ["analysis_plugins.bzl"],
+    visibility = ["//dart:__subpackages__"],
+    deps = [
+        ":dart_summary",
+        ":exec_groups",
+        ":runtime",
+        ":source_set",
+        "//dart:providers",
+        "//dart/pub/private:version",
+    ],
+)
+
+bzl_library(
+    name = "dart_analysis_config",
+    srcs = ["dart_analysis_config.bzl"],
+    visibility = ["//dart:__subpackages__"],
+    deps = [
+        ":analysis_plugins",
+        ":dart_analyze_aspect",
+        ":dart_binary",
+    ],
+)
+
+bzl_library(
     name = "analyzer_library",
     srcs = ["analyzer_library.bzl"],
     visibility = ["//visibility:public"],
@@ -258,6 +283,7 @@ bzl_library(
     srcs = ["dart_analyze_aspect.bzl"],
     visibility = ["//dart:__subpackages__"],
     deps = [
+        ":analysis_plugins",
         ":common",
         ":dart_import_check",
         ":dart_info",
@@ -328,7 +354,7 @@ bzl_library(
     ],
 )
 
-dart_analysis_config(
+dart_analysis_config_rule(
     name = "empty_analysis_config",
     visibility = ["//visibility:public"],
 )

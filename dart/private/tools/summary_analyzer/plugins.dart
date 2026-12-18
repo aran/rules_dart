@@ -1,35 +1,47 @@
-// Analyzer plugins, which analysis refuses whichever analyzer runs.
+// Analyzer plugins in analysis options, which analysis runs only when the
+// build supplies them, whichever analyzer runs.
 //
 // A plugin adds diagnostics of its own, so an analysis that does not run it
-// reports less than the options ask for. Analysis never runs one: a plugin is
-// fetched with `pub` and run as a program of its own, neither of which a build
-// action may do, and the analysis server is always started with plugins off.
-// So a project whose options enable one is refused rather than analyzed
-// without it.
+// reports less than the options ask for. A legacy plugin (`analyzer:
+// plugins:`) is fetched with `pub` and run as a program of its own, neither of
+// which a build action may do, so options enabling one are refused. A plugin
+// of the top-level `plugins:` section runs only when the
+// `dart_analysis_config` supplies its library (`plugins`), compiled into the
+// analysis: options enabling any other are refused. The analysis server is
+// always started with plugins off.
 //
 // Plugins are read as the analyzer reads them from an options file and what
 // it includes, in the order it applies them: each `include:` in turn, then the
-// file itself. A legacy plugin (`analyzer: plugins:`) is enabled by any file
-// of that chain naming one; a later `plugins:` section that is not a map
-// clears the plugins (top-level `plugins:`) its includes enabled. This reads
-// YAML alone, so that both analyzers refuse alike: the analysis server's path
-// has no `package:analyzer` to ask.
+// file itself. A legacy plugin is enabled by any file of that chain naming
+// one; a later `plugins:` section that is not a map clears the plugins
+// (top-level `plugins:`) its includes enabled. This reads YAML alone, so that
+// every analyzer refuses alike: the analysis server's path has no
+// `package:analyzer` to ask.
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:yaml/yaml.dart';
 
+/// How to supply a plugin, for a refusal of one the build does not supply.
+const _supply =
+    'Supply it: add the library of its package (its `lib/main.dart`) to the '
+    '`plugins` of the `dart_analysis_config` that '
+    '`--@rules_dart//dart:analysis_config` names. ';
+
 /// Why analysis of [project] cannot run: an options file among [governing]
 /// (each the workspace path of an options file staged at
-/// `<project>/src/<path>`, governing a file analysis checks) enables an
-/// analyzer plugin. Null when none does.
-String? pluginRefusal(String project, List<String> governing) {
-  final packages = _packages(project);
+/// `<project>/src/<path>`, governing a file analysis checks) enables a legacy
+/// analyzer plugin, or a plugin not among [supplied], those the analysis
+/// runs. Null when none does.
+String? pluginRefusal(
+  String project,
+  List<String> governing, {
+  Set<String> supplied = const {},
+}) {
+  final enabled = enabledPlugins(project, governing);
   final refusals = <String>[];
-  for (final path in governing) {
-    final file = Directory(project).absolute.uri.resolve('src/$path');
-    final plugins = _Plugins();
-    _apply(file, plugins, packages, {}, via: null);
+  var unsupplied = false;
+  for (final MapEntry(key: path, value: plugins) in enabled.entries) {
     if (plugins.legacy.isNotEmpty) {
       refusals.add(
         '$path enables the legacy analyzer '
@@ -38,19 +50,44 @@ String? pluginRefusal(String project, List<String> governing) {
         'analyzer plugins, which Dart has deprecated since 3.13.2.',
       );
     }
-    if (plugins.current.isNotEmpty) {
+    final missing = {
+      for (final MapEntry(key: name, value: via) in plugins.current.entries)
+        if (!supplied.contains(name)) name: via,
+    };
+    if (missing.isNotEmpty) {
+      unsupplied = true;
       refusals.add(
-        '$path enables the analyzer ${_names(plugins.current.keys)} '
-        '(`plugins:`${_through(plugins.current.values)}). Analysis under '
-        'Bazel does not support analyzer plugins yet.',
+        '$path enables the analyzer ${_names(missing.keys)} '
+        '(`plugins:`${_through(missing.values)}), which the build does not '
+        'supply.',
       );
     }
   }
   if (refusals.isEmpty) return null;
   return '${refusals.join('\n')}\n'
-      'Analysis never runs a plugin, and would report less than these options '
-      'ask for. Remove the plugin from the options, or tag the targets they '
-      'govern `no-dart-analyze`.\n';
+      'Analysis would report less than these options ask for. '
+      '${unsupplied ? '${_supply}Or r' : 'R'}emove the plugin from the '
+      'options, or tag the targets they govern `no-dart-analyze`.\n';
+}
+
+/// The plugins each options file among [paths] enables, by its path: each
+/// the workspace path of an options file staged at `<project>/src/<path>`.
+Map<String, Plugins> enabledPlugins(String project, Iterable<String> paths) {
+  final packages = _packages(project);
+  return {
+    for (final path in paths)
+      path: (() {
+        final plugins = Plugins();
+        _apply(
+          Directory(project).absolute.uri.resolve('src/$path'),
+          plugins,
+          packages,
+          {},
+          via: null,
+        );
+        return plugins;
+      })(),
+  };
 }
 
 String _names(Iterable<String> names) => names.length == 1
@@ -65,9 +102,12 @@ String _through(Iterable<String?> vias) {
 }
 
 /// The plugins an options file enables, each by name, with the `include:` of
-/// the governing file that brought it, or null for the file itself.
-class _Plugins {
+/// the file that brought it, or null for the file itself.
+class Plugins {
+  /// Of `analyzer: plugins:`.
   final legacy = <String, String?>{};
+
+  /// Of the top-level `plugins:` section.
   final current = <String, String?>{};
 }
 
@@ -75,7 +115,7 @@ class _Plugins {
 /// analyzer does; [via] is the governing file's `include:` that reached it.
 void _apply(
   Uri file,
-  _Plugins plugins,
+  Plugins plugins,
   Map<String, Uri> packages,
   Set<Uri> chain, {
   required String? via,
@@ -126,9 +166,9 @@ void _apply(
     if (yaml.nodes.containsKey('plugins')) {
       switch (yaml.nodes['plugins']) {
         case YamlMap(:final nodes):
-          for (final key in nodes.keys) {
+          for (final MapEntry(:key, :value) in nodes.entries) {
             if (key case YamlScalar(value: final String name)
-                when name != 'dependency_overrides') {
+                when name != 'dependency_overrides' && _hasSource(value)) {
               plugins.current.putIfAbsent(name, () => via);
             }
           }
@@ -139,6 +179,20 @@ void _apply(
   } finally {
     chain.remove(file);
   }
+}
+
+/// Whether a plugin's entry under `plugins:` says where the plugin comes
+/// from, as the analyzer requires of one it configures: a version
+/// constraint, or a map with a `version`, `git` or `path`. An entry with
+/// none (only `diagnostics:`, say) enables nothing.
+bool _hasSource(YamlNode entry) {
+  bool isString(YamlNode? node) => node is YamlScalar && node.value is String;
+  if (entry is! YamlMap) return isString(entry);
+  final git = entry.nodes['git'];
+  return isString(entry.nodes['version']) ||
+      isString(entry.nodes['path']) ||
+      isString(git) ||
+      (git is YamlMap && isString(git.nodes['url']));
 }
 
 /// The file [uri], as an `include:` of [from] names it.

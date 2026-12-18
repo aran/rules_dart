@@ -1,0 +1,68 @@
+load("//dart:defs.bzl", "dart_analysis_config", "dart_analysis_test")
+load("//dart/tests:analysis_plugins_test.bzl", "analysis_plugin_reports")
+load("//dart/tests:analyze_test.bzl", "config_refused_test")
+
+# Analyzer plugins in `dart_analyze` (`analysis_plugins_test`): the fixture
+# plugin, a library of this repository, supplied by `config` to the options
+# that enable it, and run over `checked`, `quiet` and `off` against summaries
+# and from source.
+dart_analysis_config(
+    name = "config",
+    options = [
+        "//dart/tests/analysis_plugins_fixture/checked:options",
+        "//dart/tests/analysis_plugins_fixture/off:options",
+        "//dart/tests/analysis_plugins_fixture/quiet:options",
+    ],
+    plugins = ["//dart/tests/analysis_plugins_fixture/plugin"],
+    visibility = ["//dart/private/tools:__pkg__"],
+)
+
+analysis_plugin_reports(
+    name = "reports",
+    config = ":config",
+    targets = [
+        "//dart/tests/analysis_plugins_fixture/checked",
+        "//dart/tests/analysis_plugins_fixture/off",
+        "//dart/tests/analysis_plugins_fixture/quiet",
+    ],
+    visibility = ["//dart/private/tools:__pkg__"],
+)
+
+# Supplies a plugin whose pubspec excludes the Dart SDK's own `analyzer`.
+dart_analysis_config(
+    name = "excluding_config",
+    options = ["//dart/tests/analysis_plugins_fixture/checked:options"],
+    plugins = ["//dart/tests/analysis_plugins_fixture/excluding_plugin"],
+    tags = ["manual"],
+)
+
+config_refused_test(
+    name = "excluding_refused_test",
+    size = "small",
+    message = "needs `analyzer: ^99.0.0`, and the Dart",
+    target_under_test = ":excluding_config",
+)
+
+# The plugin analyzer's own sources, which only a config with plugins builds,
+# analyzed and format-checked with this repository's.
+dart_analysis_test(
+    name = "plugin_analyzer_analysis_test",
+    size = "small",
+    targets = [":config.plugin_analyzer_binary"],
+)
+
+# Supplies a plugin reaching a fetched package whose constraints its fetcher
+# did not record.
+dart_analysis_config(
+    name = "unrecorded_config",
+    options = ["//dart/tests/analysis_plugins_fixture/checked:options"],
+    plugins = ["//dart/tests/analysis_plugins_fixture/unrecorded_plugin"],
+    tags = ["manual"],
+)
+
+config_refused_test(
+    name = "unrecorded_refused_test",
+    size = "small",
+    message = "reaches `unrecorded` 1.0.0 (@@+local_repository+fetched_fixtures//unrecorded:unrecorded), a fetched package whose pubspec's constraints were not recorded",
+    target_under_test = ":unrecorded_config",
+)

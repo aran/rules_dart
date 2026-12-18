@@ -26,9 +26,15 @@ class ArgsException implements Exception {
 class Args {
   Args._(this._values);
 
-  /// Options whose values are kept as given: workspace paths, and the SDK's
-  /// version.
-  static const _verbatim = {'own', 'governing-options', 'sdk-version'};
+  /// Options whose values are kept as given: workspace paths, the SDK's
+  /// version, and a label.
+  static const _verbatim = {
+    'own',
+    'governing-options',
+    'listed-options',
+    'sdk-version',
+    'config',
+  };
 
   /// The options of [args], each value a path made absolute against the
   /// current directory, but those kept verbatim.
@@ -65,11 +71,23 @@ class Args {
   List<String> all(String name) => _values[name] ?? const [];
 }
 
-/// [args] with each `@file` replaced by the file's lines.
-List<String> expandFlagfiles(List<String> args) => [
-  for (final arg in args)
-    if (arg.startsWith('@'))
-      ...File(arg.substring(1)).readAsLinesSync().where((l) => l.isNotEmpty)
-    else
-      arg,
-];
+/// [args] with each `@file` where an option or the command may stand
+/// replaced by the file's lines. An option's value is kept as given, so a
+/// label may start with `@`.
+List<String> expandFlagfiles(List<String> args) {
+  final expanded = <String>[];
+  for (var i = 0; i < args.length; i++) {
+    final arg = args[i];
+    if (arg.startsWith('--')) {
+      expanded.add(arg);
+      if (i + 1 < args.length) expanded.add(args[++i]);
+    } else if (arg.startsWith('@')) {
+      expanded.addAll(
+        File(arg.substring(1)).readAsLinesSync().where((l) => l.isNotEmpty),
+      );
+    } else {
+      expanded.add(arg);
+    }
+  }
+  return expanded;
+}

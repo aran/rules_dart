@@ -1,0 +1,23 @@
+load("@rules_dart//dart:defs.bzl", "dart_library")
+
+# A fetcher's generated BUILD file loads it so.
+load("@rules_dart//dart/pub:fetched_package_metadata.bzl", "fetched_package_metadata")
+
+# A package declared as a fetcher declares one it fetched without recording
+# its pubspec's constraints (`dependency_constraints`), which an analyzer
+# plugin reaching it cannot be checked against.
+fetched_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "unrecorded",
+    purl = "pkg:pub/unrecorded@1.0.0",
+    tags = ["manual"],
+    version = "1.0.0",
+)
+
+dart_library(
+    name = "unrecorded",
+    srcs = ["lib/unrecorded.dart"],
+    package = ":pubspec-metadata",
+    tags = ["manual"],
+    visibility = ["@rules_dart//dart/tests/analysis_plugins_fixture/unrecorded_plugin:__pkg__"],
+)

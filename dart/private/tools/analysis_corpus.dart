@@ -16,16 +16,28 @@
 //   against it by this repository's summary analyzer; the report is compared
 //   with `dart analyze --format=json` over the package itself. A package of
 //   Flutter's (one resolving `sky_engine`) is skipped: no summary holds
-//   `dart:ui` here.
+//   `dart:ui` here. A package whose root `analysis_options.yaml` has a
+//   top-level `plugins:` section is analyzed by the plugin analyzer of
+//   `//dart/tests/analysis_plugins_fixture:config` instead, which compiles in
+//   `fixture_plugin` (`path:` to `dart/tests/analysis_plugins_fixture/plugin`,
+//   given a `pubspec.yaml` of its own on `analysis_server_plugin`), and
+//   `dart analyze` runs the plugins, fetching them with `pub`: so the
+//   comparison covers what the plugin reports, in either. To compare other
+//   plugins, pass the plugin analyzer of a config supplying them, which
+//   `bazel build <config>.plugin_analyzer` builds: `--plugin-analyzer=<path>`.
+//   `dart analyze` runs plugins only with the whole SDK, which the `analyze`
+//   file set is not (without it, it reports none of their diagnostics and says
+//   nothing), so such a package needs `--upstream-sdk=<dir>`, an SDK of the
+//   same version, or is skipped saying so. Both flags take absolute paths.
 //
 // Both sides are projected to `dart analyze --format=json` and compared as
 // `analysis_compare.dart` compares them. A target or package analysis against
 // summaries refuses is listed with its refusal: refusing is the summary
 // analyzer telling a loss it knows.
 //
-// Arguments: the runfiles paths of the summary analyzer, the SDK's summary and
-// a copy of the SDK's `analyze` file set (its `BUILD` target gives them), then
-// the directories.
+// Arguments: the runfiles paths of the summary analyzer, the SDK's summary, a
+// copy of the SDK's `analyze` file set and the plugin analyzer (its `BUILD`
+// target gives them), then the directories.
 import 'dart:convert';
 import 'dart:io';
 
@@ -35,23 +47,29 @@ import 'analysis_compare.dart';
 import 'summary_analyzer/sarif.dart';
 
 Future<void> main(List<String> args) async {
-  if (args.length < 4) {
+  if (args.length < 5) {
     stderr.writeln(
       'usage: bazel run //dart/private/tools:analysis_corpus -- <dir>...',
     );
     exit(64);
   }
   final runfiles = Runfiles.create();
+  String? flag(String name) => [
+    for (final a in args.skip(4))
+      if (a.startsWith('--$name=')) a.substring(name.length + 3),
+  ].lastOrNull;
   final tools = (
     summaryAnalyzer: runfiles.rlocation(args[0]),
     sdkSummary: runfiles.rlocation(args[1]),
     sdk: runfiles.rlocation(args[2]),
+    pluginAnalyzer: flag('plugin-analyzer') ?? runfiles.rlocation(args[3]),
+    upstreamSdk: flag('upstream-sdk'),
   );
   final cwd = Platform.environment['BUILD_WORKING_DIRECTORY'] ?? '.';
   final scratch = Directory.systemTemp.createTempSync('analysis_corpus');
   var differing = 0;
   try {
-    for (final given in args.skip(3)) {
+    for (final given in args.skip(4).where((a) => !a.startsWith('--'))) {
       final dir = Directory(Directory(given).isAbsolute ? given : '$cwd/$given')
           .absolute;
       final List<_Outcome> outcomes;
@@ -158,7 +176,14 @@ Future<Map<String, String>> _reports(
 /// `dart analyze --format=json` over it.
 Future<_Outcome> _package(
   Directory dir,
-  ({String summaryAnalyzer, String sdkSummary, String sdk}) tools,
+  ({
+    String summaryAnalyzer,
+    String sdkSummary,
+    String sdk,
+    String pluginAnalyzer,
+    String? upstreamSdk,
+  })
+  tools,
   Directory scratch,
 ) async {
   final name = RegExp(
@@ -252,10 +277,35 @@ Future<_Outcome> _package(
     return project;
   }
 
+  // Options enabling a plugin: analyzed with it, by the plugin analyzer, and
+  // by `dart analyze` with plugins on.
+  final options = File('${dir.path}/analysis_options.yaml');
+  final plugins =
+      options.existsSync() &&
+      RegExp(
+        r'^plugins:',
+        multiLine: true,
+      ).hasMatch(options.readAsStringSync());
+
+  if (plugins && tools.upstreamSdk == null) {
+    return (
+      name: name,
+      differences: const <String>[],
+      note:
+          'skipped: its options enable an analyzer plugin, which `dart '
+          'analyze` runs only with the whole SDK: pass `--upstream-sdk=<dir>`',
+    );
+  }
+
   Future<ProcessResult> summaryAnalyzer(List<String> args) {
     final params = File('${work.path}/params-${args.first}')
       ..writeAsStringSync(args.map((a) => '$a\n').join());
-    return Process.run(tools.summaryAnalyzer, ['@${params.path}']);
+    return Process.run(
+      plugins && args.first == 'analyze'
+          ? tools.pluginAnalyzer
+          : tools.summaryAnalyzer,
+      ['@${params.path}'],
+    );
   }
 
   final deps = stage('deps', excluding: false);
@@ -329,13 +379,16 @@ Future<_Outcome> _package(
   }
 
   final cache = Directory('${work.path}/cache')..createSync();
-  final upstream = await Process.run('${tools.sdk}/bin/dart', [
-    'analyze',
-    '--format=json',
-    '--no-plugins',
-    '--cache=${cache.path}',
-    dir.path,
-  ]);
+  final upstream = await Process.run(
+    '${plugins ? tools.upstreamSdk : tools.sdk}/bin/dart',
+    [
+      'analyze',
+      '--format=json',
+      if (!plugins) '--no-plugins',
+      '--cache=${cache.path}',
+      dir.path,
+    ],
+  );
   final json = (upstream.stdout as String)
       .split('\n')
       .firstWhere((l) => l.startsWith('{'), orElse: () => '');

@@ -1,0 +1,11 @@
+# Runs the `many_lints` analyzer plugin over the package below, enabled as an
+# upstream workspace enables it: `plugins:` names it (the version is the
+# lock's to decide under Bazel), and its own `many_lints:` section, which the
+# plugin reads from the options at its package's root, picks its rules. The
+# root `analysis_config` supplies its library.
+include: ../analysis_options.yaml
+plugins:
+  many_lints: ^1.2.0
+many_lints:
+  rules:
+    avoid_duplicate_cascades: true

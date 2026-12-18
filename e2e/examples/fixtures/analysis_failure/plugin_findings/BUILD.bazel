@@ -1,0 +1,18 @@
+load("@rules_dart//dart:defs.bzl", "dart_analysis_options", "dart_library")
+
+# Expected red: the `many_lints` analyzer plugin, which these options enable
+# and the root `analysis_config` supplies, reports the duplicate cascade, from
+# source and against summaries alike, with the rule its own configuration file
+# turns on.
+dart_library(
+    name = "plugin_findings",
+    srcs = ["lib/plugin_findings.dart"],
+    tags = ["manual"],
+)
+
+dart_analysis_options(
+    name = "options",
+    src = "analysis_options.yaml",
+    data = ["many_lints.yaml"],
+    visibility = ["//:__pkg__"],
+)

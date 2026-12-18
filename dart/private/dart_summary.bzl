@@ -125,13 +125,20 @@ SUMMARY_ATTRS = {
     "_analysis_worker": attr.label(default = "//dart:analysis_worker"),
 }
 
-def _analyzer_execution(ctx, args):
+def summary_analyzer_execution(ctx, args):
     """`execution_requirements` for a summary analyzer action; puts `args` in a param file.
 
     A worker takes its arguments from one always. Without one, they move to
     a param file when they outgrow the command line, as they do with the
     summary of every library a deep graph reaches (Windows allows 32,767
     characters).
+
+    Args:
+      ctx: A rule or aspect context with `SUMMARY_ATTRS`.
+      args: The action's `Args`.
+
+    Returns:
+      The `execution_requirements`.
     """
     args.set_param_file_format("multiline")
     if not ctx.attr._analysis_worker[BuildSettingInfo].value:
@@ -166,7 +173,7 @@ def summary_analyzer_action(ctx, analyzer, args, inputs, outputs, mnemonic, prog
         resource_set = analysis_resources,
         progress_message = progress_message,
         env = SDK_ENV,
-        execution_requirements = _analyzer_execution(ctx, args),
+        execution_requirements = summary_analyzer_execution(ctx, args),
     )
 
 def _project_of_config(config):

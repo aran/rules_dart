@@ -214,12 +214,14 @@ def _write_member(ctx, package_name, version, source, refusal = None, files = No
     # reach it: parsed once here, not by each.
     language_version = ""
     pubspec_deps = []
+    constraints = {}
     if not refusal and child("pubspec.yaml").exists:
         read = read_pubspec(ctx, package_name, version, directory = root if files else None)
         refusal = read.error
         if not refusal:
             language_version = read.pubspec.language_version
             pubspec_deps = read.pubspec.dependencies
+            constraints = read.pubspec.constraints
     write_pubspec_dependencies(ctx, pubspec_deps)
     write_pubspec_refusal(ctx, refusal)
     if refusal:
@@ -249,6 +251,7 @@ def _write_member(ctx, package_name, version, source, refusal = None, files = No
         license_file = _find_pub_license_file(ctx, root),
         source = source,
         files = prefix,
+        dependency_constraints = constraints,
     ))
 
     # What the package is and where it came from, for every target in the

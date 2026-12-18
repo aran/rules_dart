@@ -348,7 +348,7 @@ def _identity_attrs(identity):
     # Written even when empty: the main repository's name and a root's path are.
     return "".join(['    {} = "{}",\n'.format(attr, value) for attr, value in attrs])
 
-def make_package_metadata_content(name, language_version, version = "", code_assets = [], build_hook = "", link_hook = "", license_file = "", source = None, visibility = "//visibility:public", files = ""):
+def make_package_metadata_content(name, language_version, version = "", code_assets = [], build_hook = "", link_hook = "", license_file = "", source = None, visibility = "//visibility:public", files = "", dependency_constraints = None):
     """The target declaring a generated package's facts, named `pubspec-metadata`.
 
     With a source that has a fetched identity, the package is one a fetcher
@@ -380,6 +380,11 @@ def make_package_metadata_content(name, language_version, version = "", code_ass
             repository holds the package's files, when this repository does
             not: the package is then rooted there, and the hooks and license
             file are labels in it. Leave it empty for files in this repository.
+        dependency_constraints: Its pubspec's version constraint on each
+            hosted dependency, by name (`read_pubspec`'s `constraints`), `{}`
+            for a pubspec stating none; `None` for a fetcher that did not
+            read them, which leaves the package unrecorded: an analyzer
+            plugin reaching it is refused (`DartPackageInfo.dependency_constraints`).
 
     Returns:
         BUILD content: the target, without its load.
@@ -393,7 +398,7 @@ def make_package_metadata_content(name, language_version, version = "", code_ass
     name = "{target}",
     package_name = "{name}",
     language_version = "{language_version}",
-{version}{assets}{hook}{license}{link_hook}{root}{identity}    visibility = ["{visibility}"],
+{version}{assets}{hook}{license}{link_hook}{root}{constraints}{identity}    visibility = ["{visibility}"],
 )
 """.format(
         kind = _declaration_rule(_identity_of(source)),
@@ -408,6 +413,7 @@ def make_package_metadata_content(name, language_version, version = "", code_ass
         license = _string_block("license_file", license_file),
         link_hook = _string_block("link_hook", link_hook),
         root = _string_block("root", files + FILES_MARKER if files else ""),
+        constraints = _constraints_block(_identity_of(source), dependency_constraints),
     )
 
 _TEST_LIBRARY = "test_library"
@@ -492,6 +498,57 @@ def find_pub_license_file(rctx, root = None):
 
 _PUB_LIBRARY_BZL = "@rules_dart//dart/pub:pub_library.bzl"
 
+# The packages the Dart SDK builds from its own source, each with the target
+# serving the SDK's copy. Under the `sdk` analyzer binding
+# (`@rules_dart//dart:analyzer_binding`) a pub library of one is that copy:
+# only the SDK's analyzer reads its summaries, and an analyzer plugin runs on it.
+SDK_ANALYZER_PACKAGES = {
+    "_fe_analyzer_shared": "@rules_dart//dart/analysis:_fe_analyzer_shared",
+    "analysis_server_plugin": "@rules_dart//dart:analysis_server_plugin",
+    "analyzer": "@rules_dart//dart:analyzer",
+    "analyzer_plugin": "@rules_dart//dart:analyzer_plugin",
+}
+
+def pub_library_target(name):
+    """The target building a pub package's own library in its library repository.
+
+    The package's name, but for a package the SDK also builds
+    (`SDK_ANALYZER_PACKAGES`), whose name is an alias choosing between this
+    and the SDK's copy.
+
+    Args:
+        name: The package name.
+
+    Returns:
+        The target's name.
+    """
+    return name + "__pub" if name in SDK_ANALYZER_PACKAGES else name
+
+def sdk_binding_alias(name):
+    """For a package the Dart SDK also builds, the alias its name is, as BUILD text; "" for another.
+
+    Pub's copy (`pub_library_target(name)`), or the SDK's under the `sdk`
+    analyzer binding.
+
+    Args:
+        name: The package name.
+
+    Returns:
+        The target, or "".
+    """
+    if name not in SDK_ANALYZER_PACKAGES:
+        return ""
+    return """
+alias(
+    name = "{name}",
+    actual = select({{
+        "@rules_dart//dart:is_sdk_analyzer_binding": "{sdk}",
+        "//conditions:default": ":{target}",
+    }}),
+    visibility = ["//visibility:public"],
+)
+""".format(name = name, sdk = SDK_ANALYZER_PACKAGES[name], target = pub_library_target(name))
+
 def _rule_load(rule):
     return 'load("{}", "{}")\n'.format(rule[0], rule[1])
 
@@ -500,10 +557,23 @@ def _list_block(attr, items):
         return ""
     return "    {} = [\n{}\n    ],\n".format(attr, "\n".join(['        "{}",'.format(i) for i in items]))
 
+def _constraints_block(identity, constraints):
+    """`dependency_constraints`, as the declaring rule takes them: a fetched package's as JSON, so `{}` is not "unrecorded"."""
+    if constraints == None:
+        return ""
+    if identity != None:
+        return "    dependency_constraints = {},\n".format(json.encode(json.encode({k: constraints[k] for k in sorted(constraints)})))
+    return _dict_block("dependency_constraints", constraints)
+
+def _dict_block(attr, items):
+    if not items:
+        return ""
+    return "    {} = {{\n{}\n    }},\n".format(attr, "\n".join(["        {}: {},".format(json.encode(k), json.encode(items[k])) for k in sorted(items)]))
+
 def _string_block(attr, value):
     return '    {} = "{}",\n'.format(attr, value) if value else ""
 
-def make_pub_member_build_content(name, language_version, version, code_assets = [], unreplaced_hook = "", link_hook = "", license_file = "", source = None, rule = (_PUB_LIBRARY_BZL, "pub_package_member"), attrs = "", loads = "", targets = "", files = ""):
+def make_pub_member_build_content(name, language_version, version, code_assets = [], unreplaced_hook = "", link_hook = "", license_file = "", source = None, rule = (_PUB_LIBRARY_BZL, "pub_package_member"), attrs = "", loads = "", targets = "", files = "", dependency_constraints = None):
     """The BUILD file of a pub package's source repository.
 
     It states what the package's own files say — its files, language
@@ -540,6 +610,11 @@ def make_pub_member_build_content(name, language_version, version, code_assets =
             taken for another fetcher's copy of the package.
         rule: The member's rule, as `(bzl label, name)`: one taking `srcs`,
             `resources` and `package` as `pub_package_member` does.
+        dependency_constraints: The pubspec's version constraint on each
+            hosted dependency, by name: `read_pubspec(...).pubspec.constraints`.
+            `None`, the default, records none, and an analyzer plugin
+            reaching the package is refused; pass `{}` for a pubspec that
+            states none.
         attrs: The member's further attributes, as BUILD source, each line
             indented four spaces and ending in a comma.
         loads: Further `load` statements the BUILD file needs.
@@ -575,6 +650,7 @@ def make_pub_member_build_content(name, language_version, version, code_assets =
         license_file = license_file,
         source = source,
         files = files,
+        dependency_constraints = dependency_constraints,
     ) + identity.target + """
 {rule}(
     name = "{name}",
@@ -601,14 +677,22 @@ def make_pub_library_build_content(name, members = [], deps = [], owner = "", ru
     cycle of one. `package:test`'s also builds the runner `dart_test` uses,
     from this same package, whether it builds the cycle or aliases it.
 
+    A package the Dart SDK also builds (`SDK_ANALYZER_PACKAGES`) has its
+    library under `pub_library_target(name)`, and its name is an alias of
+    that, or of the SDK's copy under the `sdk` analyzer binding.
+
     Args:
         name: The package name.
         members: For the cycle's first package, the labels of every member's
             `pub_package_member`; otherwise empty.
         deps: For the cycle's first package, the labels of the libraries the
             cycle depends on; otherwise empty.
-        owner: For any other package of the cycle, the label of the library
-            the first one builds; otherwise empty.
+        owner: For any other package of the cycle, the label of the first
+            one's library, by its name (`@<its library repository>//:<it>`);
+            otherwise empty. The alias is of the pub library that builds the
+            cycle, also when the first package is one the Dart SDK also
+            builds, whose name may be the SDK's copy
+            (`pub_library_target`).
         rule: The library's rule, as `(bzl label, name)`: one taking
             `members` and `deps` as `pub_library` does (rules_flutter's, for
             a cycle with a member of Flutter's kind).
@@ -621,9 +705,12 @@ def make_pub_library_build_content(name, members = [], deps = [], owner = "", ru
     Returns:
         BUILD.bazel content.
     """
-    target = _TEST_LIBRARY if name == "test" else name
+    target = _TEST_LIBRARY if name == "test" else pub_library_target(name)
     visibility = "//visibility:private" if name == "test" else "//visibility:public"
+    targets = sdk_binding_alias(name) + targets
     if owner:
+        repo, _, owner_name = owner.rpartition(":")
+        owner = repo + ":" + pub_library_target(owner_name)
         library = """
 alias(
     name = "{target}",

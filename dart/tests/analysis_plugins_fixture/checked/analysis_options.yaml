@@ -1,0 +1,9 @@
+# Runs the fixture plugin over the files below: its warning rule at its own
+# severity, its lint rule enabled and raised to an error. `path:` is where an
+# upstream workspace would find the plugin; under Bazel, the
+# `dart_analysis_config` supplies it.
+plugins:
+  fixture_plugin:
+    path: ../plugin
+    diagnostics:
+      no_bad_names: error

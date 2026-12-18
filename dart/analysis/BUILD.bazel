@@ -22,6 +22,22 @@ current_sdk_package(
     visibility = ["//dart:__pkg__"],
 )
 
+# The SDK's own `_fe_analyzer_shared`, which pub's takes the place of under
+# the `sdk` analyzer binding (`@rules_dart//dart:analyzer_binding`).
+current_sdk_package(
+    name = "_fe_analyzer_shared",
+    package = "_fe_analyzer_shared",
+    visibility = ["//visibility:public"],
+)
+
+# The SDK's own linter, which the summary analyzer is built on, for the
+# summary analyzer that runs analyzer plugins.
+current_sdk_package(
+    name = "linter",
+    package = "linter",
+    visibility = ["//visibility:public"],
+)
+
 # The summary analyzer builds its context from the same file.
 exports_files(
     ["lib/summary_context.dart"],

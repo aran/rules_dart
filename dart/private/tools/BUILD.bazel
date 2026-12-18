@@ -540,10 +540,12 @@ dart_binary(
         "$(rlocationpath :summary_analyzer)",
         "$(rlocationpath //dart/private:summary_analyzer)",
         "$(rlocationpath //dart/tests/sdk_files:copy_analyze)",
+        "$(rlocationpath //dart/tests/analysis_plugins_fixture:config.plugin_analyzer)",
     ],
     data = [
         ":summary_analyzer",
         "//dart/private:summary_analyzer",
+        "//dart/tests/analysis_plugins_fixture:config.plugin_analyzer",
         "//dart/tests/sdk_files:copy_analyze",
     ],
     main = "analysis_corpus.dart",
@@ -567,6 +569,27 @@ dart_test(
     args = ["$(rlocationpath //dart/tests/analysis_report_fixture:reports)"],
     data = ["//dart/tests/analysis_report_fixture:reports"],
     main = "analysis_report_test.dart",
+    deps = [
+        "//dart/runfiles",
+        "@ext_pub_deps//:test",
+    ],
+)
+
+# Analyzer plugins in analysis, from every analyzer, and the plugin
+# analyzer's check of a config's plugins against its options.
+dart_test(
+    name = "analysis_plugins_test",
+    size = "small",
+    srcs = ["summary_analyzer/sarif.dart"],
+    args = [
+        "$(rlocationpath //dart/tests/analysis_plugins_fixture:reports)",
+        "$(rlocationpath //dart/tests/analysis_plugins_fixture:config.plugin_analyzer)",
+    ],
+    data = [
+        "//dart/tests/analysis_plugins_fixture:config.plugin_analyzer",
+        "//dart/tests/analysis_plugins_fixture:reports",
+    ],
+    main = "analysis_plugins_test.dart",
     deps = [
         "//dart/runfiles",
         "@ext_pub_deps//:test",
@@ -704,9 +727,11 @@ _SUMMARY_ANALYZER_SRCS = [
     "summary_analyzer.dart",
     "summary_analyzer/analyze.dart",
     "summary_analyzer/args.dart",
+    "summary_analyzer/commands.dart",
     "summary_analyzer/context.dart",
     "summary_analyzer/doc_imports.dart",
     "summary_analyzer/guards.dart",
+    "summary_analyzer/library_plugins.dart",
     "summary_analyzer/plugins.dart",
     "summary_analyzer/report.dart",
     "summary_analyzer/sarif.dart",
@@ -720,9 +745,13 @@ exports_files(
 )
 
 # The summary analyzer, built by each SDK's `dart_analyzer_source` on that
-# SDK's own analyzer and linter.
+# SDK's own analyzer and linter, and with analyzer plugins compiled in by
+# each `dart_analysis_config` with `plugins`.
 exports_files(
-    _SUMMARY_ANALYZER_SRCS,
+    _SUMMARY_ANALYZER_SRCS + [
+        "plugin_analyzer.dart",
+        "summary_analyzer/plugin_rules.dart",
+    ],
     visibility = ["//visibility:public"],
 )
 
@@ -752,6 +781,7 @@ dart_binary(
     dart_test(
         name = name,
         size = "small",
+        srcs = ["summary_analyzer/sarif.dart"],
         args = [
             "$(rlocationpath %s)" % tool,
             "$(rlocationpath //dart/private:summary_analyzer)",
@@ -760,7 +790,6 @@ dart_binary(
             tool,
             "//dart/private:summary_analyzer",
         ] + extra,
-        srcs = ["summary_analyzer/sarif.dart"],
         main = "summary_analyzer_test.dart",
         # The SDK summary is built only with summaries on.
         target_compatible_with = select({
