@@ -29,7 +29,8 @@ def _dart_analysis_test_impl(ctx):
         if not checks:
             fail(("%s: lists %s, which the `dart_analyze` aspect has nothing to " +
                   "check in: it is not a Dart target, has no hand-written " +
-                  "source of its own, or is tagged both `%s` and `%s`. Drop it " +
+                  "source of its own (an entrypoint a library it depends on lists " +
+                  "is that library's), or is tagged both `%s` and `%s`. Drop it " +
                   "from `targets`.") % (ctx.label, target.label, NO_ANALYZE_TAG, NO_FORMAT_TAG))
         stamps.extend(checks)
     noop = launcher_executable(ctx, ctx.attr._tool)

@@ -9,7 +9,9 @@ Applied from the command line, in `.bazelrc`:
 
 it checks each Dart target named on the command line (it does not propagate
 along `deps`), and only that target's *own* files: its `DefaultInfo` `.dart`
-files plus its `DartAnalyzableInfo.entry_srcs`. Each check is its own output group
+files plus its `DartAnalyzableInfo.entry_srcs`, less any a library it depends
+on lists (an executable's `main` inside that library's `lib/`), which that
+library's check covers. Each check is its own output group
 and its own actions — `dart_analyze` for the analyzer, `dart_format` for the
 format check — so a project runs whichever of the two its `--output_groups`
 names, and only that one. Its in-repository dependencies are never re-checked
@@ -69,7 +71,7 @@ load("//dart/private:dart_summary.bzl", "DartSummaryAnalyzerInfo", "SUMMARIES_FL
 load("//dart/private:exec_groups.bzl", "PORTABLE", "PORTABLE_EXEC_GROUPS", "portable_sdk")
 load("//dart/private:project_staging.bzl", "project_layout", "pubspec_stub", "stage_dart_project", "staged_pubspec_paths")
 load("//dart/private:resources.bzl", "source_analysis_resources")
-load("//dart/private:source_set.bzl", "COPY_TO_DIRECTORY_TOOLCHAINS")
+load("//dart/private:source_set.bzl", "COPY_TO_DIRECTORY_TOOLCHAINS", "package_record_for_index", "package_record_index")
 
 visibility("//dart/...")
 
@@ -501,6 +503,32 @@ def _summaries(ctx, analyzer, info):
         fail(summaries.error)
     return summaries
 
+def _listed_by_dependencies(info, own):
+    """The paths among an executable's `own` that a library `info` reaches lists among its sources.
+
+    That library's analysis checks such a file (an executable's `main` that
+    the library it depends on also lists, say), and an analysis against
+    summaries could not: the analyzer reads the file's library from that
+    library's summary, not from the file. Only a file under the `lib/` of a
+    package in the closure has the `package:` URI a summary is keyed by, and
+    the target's own package sources are its own, so the closure's sources are
+    flattened only when a file is both: an entrypoint inside a dependency's
+    `lib/`. A file the executable lists among its own package sources, or a
+    library's own source, is not left out even when a dependency lists it
+    too; the summary analyzer refuses that, naming the file.
+    """
+    mine = {f.path: None for f in getattr(info, "srcs", [])}
+    index = package_record_index(info.transitive_packages.to_list())
+    candidates = [
+        path
+        for path, f in own.items()
+        if path not in mine and package_record_for_index(f.short_path, index) != None
+    ]
+    if not candidates:
+        return []
+    listed = {f.path: None for f in info.transitive_srcs.to_list()}
+    return [path for path in candidates if path in listed]
+
 def _dart_analyze_aspect_impl(target, ctx):
     # Checked here, not with `required_providers`: that matches only rules that
     # advertise the provider via `provides`, which dart_library and downstream
@@ -512,7 +540,8 @@ def _dart_analyze_aspect_impl(target, ctx):
 
     # A target's own files are its `DefaultInfo` Dart files — a library's
     # sources, which for a `flutter_library` are its package's `lib/` — plus an
-    # executable's entrypoints, which no package can name. Generated and
+    # executable's entrypoints, which no package can name, less those a
+    # library it depends on lists, which that library checks. Generated and
     # external files are never checked.
     if DartAnalyzableInfo in target:
         info = target[DartAnalyzableInfo].dart_info
@@ -529,6 +558,9 @@ def _dart_analyze_aspect_impl(target, ctx):
     for f in [f for f in target[DefaultInfo].files.to_list() if f.extension == "dart"] + entry + package_srcs:
         if f.is_source and not f.short_path.startswith("../"):
             own[f.path] = f
+    if DartAnalyzableInfo in target:
+        for path in _listed_by_dependencies(info, own):
+            own.pop(path)
     if not own:
         return []
     own_paths = sorted([f.short_path for f in own.values()])

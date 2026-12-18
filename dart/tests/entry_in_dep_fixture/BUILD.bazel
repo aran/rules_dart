@@ -1,0 +1,51 @@
+load("//dart:defs.bzl", "dart_binary", "dart_library")
+load("//dart/tests:analyze_test.bzl", "analyzed_test", "aspect_applies_test")
+
+# A binary whose `main` the library it depends on also lists, as a Flutter
+# app's `lib/main.dart` is listed by its app library. The file is the
+# library's: its analysis checks it, and the binary has nothing of its own
+# left to check. Under analysis summaries the binary could not check it
+# anyway: the analyzer reads its library from the library's summary.
+
+dart_library(
+    name = "lib",
+    srcs = [
+        "lib/greeting.dart",
+        "lib/main.dart",
+    ],
+)
+
+dart_binary(
+    name = "app",
+    main = "lib/main.dart",
+    deps = [":lib"],
+)
+
+analyzed_test(
+    name = "analyze_lib",
+    size = "small",
+    target = ":lib",
+)
+
+aspect_applies_test(
+    name = "app_leaves_main_to_lib_test",
+    size = "small",
+    expect_analyzed = False,
+    expect_fixable = False,
+    expect_formatted = False,
+    target_under_test = ":app",
+)
+
+# An entrypoint inside the library's `lib/` that the library does not list is
+# the binary's own, and the binary checks it.
+dart_binary(
+    name = "unlisted_app",
+    main = "lib/unlisted_main.dart",
+    deps = [":lib"],
+)
+
+analyzed_test(
+    name = "analyze_unlisted_app",
+    size = "small",
+    target = ":unlisted_app",
+)

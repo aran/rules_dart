@@ -86,12 +86,6 @@ Future<Result> analyze(Args args) async {
   return (exitCode: 0, output: '');
 }
 
-/// Analyzes the files of [context].
-///
-/// A Dart file whose library a `--summary` holds, such as an executable's
-/// entrypoint that a library it depends on also lists, is analyzed by the
-/// target that built that summary; here the analyzer resolves its URI to the
-/// summary, not to the file, so it is left out.
 Future<void> _analyzeContext(
   DriverBasedAnalysisContext context,
   List<Reported> diagnostics,
@@ -160,10 +154,6 @@ Future<void> _analyzeContext(
         options,
       );
     } else if (file_paths.isDart(p.context, path)) {
-      final uri = driver.sourceFactory.pathToUri(path);
-      if (uri != null && driver.sourceFactory.forUri2(uri) is InSummarySource) {
-        continue;
-      }
       final SomeErrorsResult result;
       try {
         result = await context.currentSession.getErrors(path);
@@ -175,7 +165,15 @@ Future<void> _analyzeContext(
         continue;
       }
       if (result is! ErrorsResult) {
-        refusals.add('the analyzer gave no diagnostics for $path ($result).');
+        final uri = driver.sourceFactory.pathToUri(path);
+        refusals.add(
+          uri != null && driver.sourceFactory.forUri2(uri) is InSummarySource
+              ? '$path is $uri, a library the summary of a dependency holds, '
+                    'so the analyzer reads it from that summary and cannot '
+                    'check the file here. The target whose summary holds it '
+                    'checks it: list it among that target\'s files only.'
+              : 'the analyzer gave no diagnostics for $path ($result).',
+        );
         continue;
       }
       final options = context.getAnalysisOptionsForFile(result.file);
