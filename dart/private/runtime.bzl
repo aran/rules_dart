@@ -180,16 +180,26 @@ target_runtime = rule(
 )
 
 _EXTRA_DART_DEFINES = str(Label("//dart:extra_dart_defines"))
+_IMPORT_CHECK = str(Label("//dart/private:import_check"))
+_ANALYSIS_SUMMARIES = str(Label("//dart:analysis_summaries"))
 
 def _dart_tool_reset_impl(settings, attr):
-    return _non_dart_transition_impl(settings, attr) | {_EXTRA_DART_DEFINES: []}
+    return _non_dart_transition_impl(settings, attr) | {
+        _EXTRA_DART_DEFINES: [],
+        _IMPORT_CHECK: False,
+        _ANALYSIS_SUMMARIES: False,
+    }
 
-# `non_dart_transition` and no command-line declarations: for rules_dart's own
-# tools, which are compiled without `kernel_tool` and so cannot track creation
-# locations or take a declaration `gen_kernel` would split, and which are the
-# same program whatever the build that reaches them compiles.
+# `non_dart_transition`, no command-line declarations, and neither import
+# checks nor summaries: for rules_dart's own tools, which are compiled without
+# `kernel_tool` and so cannot track creation locations or take a declaration
+# `gen_kernel` would split, and which are the same program whatever the build
+# that reaches them compiles. Their libraries depend on neither `kernel_tool`,
+# which checks imports, nor the summary analyzer, which is compiled with it.
+# Both settings are universal, so the exec configuration of a tool is this one
+# too: every tool, the summary analyzer among them, is built once, in it.
 dart_tool_reset = transition(
     implementation = _dart_tool_reset_impl,
     inputs = WEB_PLATFORM_SETTINGS,
-    outputs = WEB_PLATFORM_SETTINGS + [_TRACK_CREATION_LOCATIONS, _MODULE_DEFINES, _EXTRA_DART_DEFINES],
+    outputs = WEB_PLATFORM_SETTINGS + [_TRACK_CREATION_LOCATIONS, _MODULE_DEFINES, _EXTRA_DART_DEFINES, _IMPORT_CHECK, _ANALYSIS_SUMMARIES],
 )

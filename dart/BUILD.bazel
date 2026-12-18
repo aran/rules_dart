@@ -340,6 +340,7 @@ bzl_library(
     visibility = ["//visibility:public"],
     deps = [
         ":providers",
+        "//dart/private:runtime",
         "//dart/private:toolchain_selection",
         "//dart/private:toolchains_repo",
     ],

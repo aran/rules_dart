@@ -18,7 +18,7 @@ load(
     "target_dart_abi",
 )
 load("//dart/private:dart_compile.bzl", "compile_kernel_file", "dart_compile_action", "front_end_flags", "get_compilation_mode_flags", "recorded_uses_kind")
-load("//dart/private:dart_import_check.bzl", "EXECUTABLE_SRCS_DOC", "dart_import_check_aspect", "import_check_output_groups", "without_import_check")
+load("//dart/private:dart_import_check.bzl", "EXECUTABLE_SRCS_DOC", "dart_import_check_aspect", "import_check_output_groups")
 load("//dart/private:dart_module.bzl", "KERNEL_TOOL_ATTR", "PROGRAM_KERNEL_SDK_ATTR", "whole_program_kernel")
 load("//dart/private:exec_groups.bzl", "PORTABLE_EXEC_GROUPS")
 load("//dart/private:executable_package.bzl", "EXECUTABLE_PACKAGE_ATTRS", "executable_package")
@@ -326,9 +326,6 @@ def _dart_binary_rule(check_imports, compile_runner = True, launcher = True):
                     doc = "`dart_library` targets this binary depends on.",
                     providers = [DartInfo],
                     aspects = [dart_import_check_aspect] if check_imports else [],
-                    # A tool built without the check is one the check runs on,
-                    # `kernel_tool`: its libraries cannot depend on it.
-                    cfg = "target" if check_imports else without_import_check,
                 ),
                 "data": attr.label_list(
                     doc = "Additional files needed at runtime. These are added to runfiles so they can be found via the runfiles tree when using `bazel run`.",
@@ -393,7 +390,8 @@ def _dart_binary_rule(check_imports, compile_runner = True, launcher = True):
         executable = True,
         # rules_dart's own tools are the same program in every build that
         # reaches them: they drop the settings of the build they are reached
-        # from that `bootstrap_kernel_action` cannot honour.
+        # from that `bootstrap_kernel_action` cannot honour, and the import
+        # check, which `kernel_tool` runs: its libraries cannot depend on it.
         cfg = None if check_imports else dart_tool_reset,
         # The default group compiles machine code for the target, so its SDK
         # matches the target; the kernel before it is `portable`.

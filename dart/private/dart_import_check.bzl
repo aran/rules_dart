@@ -60,8 +60,8 @@ a `dart_proto_library`'s follow its `.proto` imports, some of them options its
 generated Dart never names.
 
 `kernel_tool`, which runs the check, is itself built from libraries: the rules
-that build it (`dart_tool_binary`) reach their dependencies through
-`without_import_check`, under which a library has no checker to depend on.
+that build it (`dart_tool_binary`) are configured by `dart_tool_reset`, under
+which a library has no checker to depend on.
 
 Another repository's targets are not checked: their dependencies are their
 own (a pub package's are generated from its pubspec), and a file of one that
@@ -97,19 +97,8 @@ UNUSED_DEPS_OUTPUT_GROUP = "dart_unused_deps"
 # are enforced, and left out of what the fixer reads.
 UNLOADED_SRCS_OUTPUT_GROUP = "dart_unloaded_srcs"
 
-_IMPORT_CHECK = str(Label("//dart/private:import_check"))
-
-def _without_import_check_impl(_settings, _attr):
-    return {_IMPORT_CHECK: False}
-
-without_import_check = transition(
-    implementation = _without_import_check_impl,
-    inputs = [],
-    outputs = [_IMPORT_CHECK],
-)
-
 # What a `dart_library` checks its imports with: `kernel_tool`, or nothing
-# under `without_import_check`, where `kernel_tool` is what is being built.
+# under `dart_tool_reset`, where `kernel_tool` is what is being built.
 LIBRARY_IMPORT_CHECKER_ATTRS = {
     "_import_checker": attr.label(
         default = Label("//dart/private:import_checker"),

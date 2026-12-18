@@ -1,6 +1,7 @@
 """This module implements the Dart SDK toolchain rule."""
 
 load("//dart:providers.bzl", "DartInfo")
+load("//dart/private:runtime.bzl", "dart_tool_reset")
 load("//dart/private:toolchain_selection.bzl", "aot_snapshot_needs_runtime")
 load("//dart/private:toolchains_repo.bzl", "SDK_CACHE_DIR")
 
@@ -310,20 +311,6 @@ be of the same SDK `version` as the Dart toolchain that compiled them. The
 platform carries a Dart SDK registers its own, built from its `pkg/kernel`.""",
 )
 
-_SUMMARIES = "//dart:analysis_summaries"
-
-def _without_summaries_impl(_settings, _attr):
-    return {_SUMMARIES: False}
-
-# The summary analyzer is built of Dart libraries, and every library declares
-# its summary with the summary analyzer: built with summaries on, it would
-# depend on itself. Nothing analyzes the tool's own libraries.
-_without_summaries = transition(
-    implementation = _without_summaries_impl,
-    inputs = [],
-    outputs = [_SUMMARIES],
-)
-
 def _dart_analyzer_toolchain_impl(ctx):
     return [platform_common.ToolchainInfo(
         # A list: the attribute has a transition.
@@ -338,8 +325,11 @@ dart_analyzer_toolchain = rule(
             doc = "The summary analyzer, built on the `pkg/analyzer` and `pkg/linter` of the SDK `version` names, such as a `dart_analyzer_source` repository's `:summary_analyzer`. Leave it unset when `@rules_dart//dart:is_analysis_summaries` is not, so that it is not built: `select({\"@rules_dart//dart:is_analysis_summaries\": ..., \"//conditions:default\": None})`.",
             executable = True,
             # Built for the platform the rule resolving it is configured for
-            # (the host the analysis actions run on), with summaries off.
-            cfg = _without_summaries,
+            # (the host the analysis actions run on), as rules_dart's own tools
+            # are: with summaries off, since every library declares its summary
+            # with the summary analyzer, which would then depend on itself.
+            # Nothing analyzes the tool's own libraries.
+            cfg = dart_tool_reset,
         ),
         "version": attr.string(
             doc = "The version of the Dart SDK whose `pkg/analyzer` and `pkg/linter` `tool` is built on: the `version` of the `dart_toolchain` whose analysis it stands in for.",
