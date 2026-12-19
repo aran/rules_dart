@@ -27,7 +27,7 @@ load("//dart/private:dart_summary.bzl", "SUMMARY_ATTRS", "dart_info")
 load("//dart/private:exec_groups.bzl", "PORTABLE_EXEC_GROUPS", "portable_sdk")
 load("//dart/private:runtime.bzl", "analysis_plugin_reset")
 load("//dart/private:source_set.bzl", "COPY_TO_DIRECTORY_TOOLCHAINS")
-load("//dart/pub/private:version.bzl", "constraint_allows", "constraint_error")
+load("//dart/pub:pub_versions.bzl", "version_constraint_allows", "version_constraint_error")
 
 visibility("//dart/...")
 
@@ -179,7 +179,7 @@ def _check_plugin(ctx, plugin, sdk):
             if dep not in sdk:
                 continue
             what = "`%s`%s" % (record.package_name, " " + record.version if record.version else "")
-            error = constraint_error(constraint)
+            error = version_constraint_error(constraint)
             if error != None:
                 fail("%s: %s, which the analyzer plugin `%s` (%s) reaches, states the constraint `%s: %s`, which pub would not read: %s." % (
                     ctx.label,
@@ -191,7 +191,7 @@ def _check_plugin(ctx, plugin, sdk):
                     error,
                 ))
             version = sdk[dep].version
-            if version and not constraint_allows(constraint, version):
+            if version and not version_constraint_allows(constraint, version):
                 fail(("%s: the analyzer plugin `%s` (%s) needs `%s: %s`%s, and the Dart %s SDK's own " +
                       "`%s` is %s. An analyzer plugin runs on the SDK's analyzer packages, the ones that " +
                       "read its summaries, never on pub's. Use a version of the plugin that allows %s %s " +

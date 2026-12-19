@@ -151,8 +151,5 @@ bzl_library(
 bzl_library(
     name = "version",
     srcs = ["version.bzl"],
-    visibility = [
-        "//dart/private:__pkg__",
-        "//dart/pub:__subpackages__",
-    ],
+    visibility = ["//dart/pub:__subpackages__"],
 )

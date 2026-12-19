@@ -252,7 +252,7 @@ bzl_library(
         ":runtime",
         ":source_set",
         "//dart:providers",
-        "//dart/pub/private:version",
+        "//dart/pub:pub_versions",
     ],
 )
 
