@@ -30,6 +30,11 @@ SDK_FILE_SETS = {
     # The `dart` launcher and the VM it starts: runs a kernel or a Dart script
     # (the VM compiles source itself).
     "run": _DART + _DARTVM,
+    # A `run` with the VM service on, as coverage is collected. From 3.14 the VM
+    # starts the service from this snapshot; an older VM has it built in.
+    "coverage": _DART + _DARTVM + [
+        "bin/snapshots/dart_runtime_service_vm.dart.snapshot",
+    ],
     # The runtime that runs an AOT snapshot.
     "aot_run": _DARTAOTRUNTIME,
     # `dart compile exe|aot-snapshot` from a kernel: dartdev, the front end
@@ -93,6 +98,7 @@ entry of that name.""",
     fields = {
         "all": "depset[File]: Every file of the SDK, for running any SDK command (`@rules_dart//dart`). An action or runfiles tree with one use takes that use's set instead. Pass as a `transitive` entry to action inputs or `ctx.runfiles(transitive_files = ...)`; flatten only to inspect paths.",
         "run": "depset[File]: `dart` and the VM: running a kernel or a Dart script.",
+        "coverage": "depset[File]: `run` and what the VM starts its service from: collecting a program's coverage.",
         "aot_run": "depset[File]: `dartaotruntime`: running an AOT snapshot.",
         "aot_compile": "depset[File]: `dart compile exe|aot-snapshot` from a kernel.",
         "kernel": "depset[File]: The front end's snapshots, the VM platforms and `libraries.json`, for actions that run the front end directly; such an action takes the files it names.",
