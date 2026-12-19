@@ -65,6 +65,17 @@ aspect_applies_test(
     target_under_test = "//dart/tests/analyze_aspect_fixture/generated:generated_only",
 )
 
+# A library of another repository is its authors' to check, though
+# `summary_analysis_inputs` serves it.
+aspect_applies_test(
+    name = "external_skipped_test",
+    size = "small",
+    expect_analyzed = False,
+    expect_fixable = False,
+    expect_formatted = False,
+    target_under_test = "@fetched_fixtures//summary_analysis/app",
+)
+
 # A `flutter_library`'s files arrive through `DefaultInfo`, not
 # `DartAnalyzableInfo.entry_srcs`, which is empty.
 aspect_applies_test(

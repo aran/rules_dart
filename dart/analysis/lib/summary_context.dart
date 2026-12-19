@@ -7,9 +7,10 @@
 /// comments). An analysis of a target's own files reads its dependencies from
 /// those summaries rather than their source, so it re-runs only when a
 /// declaration it can see changes. `dart_analyze` does so, and so can a
-/// program of your own, run by an aspect: `summary_analysis_inputs` in
-/// `@rules_dart//dart:utils.bzl` stages the target's project and names the
-/// summaries, and [summaryContextCollection] reads them.
+/// program of your own, run by a rule or an aspect: `summary_analysis_inputs`
+/// in `@rules_dart//dart:utils.bzl` stages the target's project and names the
+/// summaries, [summaryContextCollection] reads them, and [StagedProject] says
+/// what each file is called outside the project.
 ///
 /// A summary is read only by the analyzer that wrote it, which is built from
 /// the source of the SDK the analysis is for: depend on
@@ -38,10 +39,8 @@ import 'package:analyzer/src/dart/analysis/experiments.dart';
 /// Nothing is cached across collections: two collections share no state, so
 /// a persistent worker may build one per request.
 ///
-/// Paths may be relative to the current directory. A file of the target sits
-/// at `<project>/src/<its workspace path>`; the others staged beside it are
-/// excluded from analysis by the project's options, so the collection's
-/// analyzed files are the target's own.
+/// Paths may be relative to the current directory. The files its contexts
+/// analyze are the target's own; [StagedProject.shortPathOf] names them.
 AnalysisContextCollectionImpl summaryContextCollection({
   required String project,
   required String sdkSummary,
@@ -60,6 +59,44 @@ AnalysisContextCollectionImpl summaryContextCollection({
     librarySummaryPaths: [for (final s in librarySummaries) absolute(s)],
     byteStore: MemoryByteStore(),
     resourceProvider: provider,
+  );
+}
+
+/// The project `summary_analysis_inputs` stages for a target, at the
+/// directory `inputs.project.dirname` names: where each of its files comes
+/// from.
+///
+/// Where a file sits in the project is this class's to know: name files by
+/// [shortPathOf], and find them by [pathOf].
+final class StagedProject {
+  /// The project at [directory], which may be relative to the current
+  /// directory.
+  StagedProject(String directory)
+    : path = _paths.normalize(_paths.absolute(directory));
+
+  static final _paths = PhysicalResourceProvider.INSTANCE.pathContext;
+
+  /// The project's directory, absolute.
+  final String path;
+
+  /// The Bazel `short_path` of the file staged at [file], an absolute path:
+  /// `lib/a.dart` in the main repository, `../<repo>/lib/a.dart` in another.
+  /// Null for a file that is not staged from a repository, such as one of a
+  /// dependency.
+  String? shortPathOf(String file) {
+    if (!_paths.isWithin(path, file)) return null;
+    final [top, ...rest] = _paths.split(_paths.relative(file, from: path));
+    if (rest.isEmpty || top == '.dart_tool') return null;
+    return [
+      if (top != 'src') ...['..', top],
+      ...rest,
+    ].join('/');
+  }
+
+  /// Where the file of `short_path` [shortPath] is staged, if it is: the
+  /// inverse of [shortPathOf].
+  String pathOf(String shortPath) => _paths.normalize(
+    _paths.join(path, 'src', _paths.joinAll(shortPath.split('/'))),
   );
 }
 

@@ -1,1 +1,1 @@
-src/dart/tests/summary_analysis_fixture/entry/lib/main.dart: greeted: String from dart:core, doc comment: null, name offset: null
+dart/tests/summary_analysis_fixture/entry/lib/main.dart: greeted: String from dart:core, doc comment: null, name offset: null

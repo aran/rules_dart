@@ -7,14 +7,24 @@ declared artifacts — no `mktemp`, no shell — as sibling outputs:
 
     <name>.proj/.dart_tool/package_config.json   (declared file)
     <name>.proj/src/...                          (tree artifact; workspace-relative paths)
+    <name>.proj/<repo>/...                       (tree artifact per other repository; repo-relative paths)
     <name>.proj/src/<package_root>/pubspec.yaml      (stub, one per home package)
     <name>.pkgs/<pkg>/...                        (tree artifact, per assembled package)
 
-Only the *home* packages are copied into `src`: those whose root holds a file
-the action works on (the files `dart analyze` checks, a web app's
-entrypoint), with every file they own, plus the files no package owns. These
-have to be inside the project: a file belongs to the package whose rootUri
-contains it, and the analyzer reports only on files under the project.
+Only the *home* packages are copied into the project: those whose root holds
+a file the action works on (the files `dart analyze` checks, a web app's
+entrypoint), with every file they own, plus the main repository's files no
+package owns. These have to be inside the project: a file belongs to the
+package whose rootUri contains it, and the analyzer reports only on files
+under the project.
+
+A file sits at `<name>.proj/src/<its short_path>`, normalized (`staged_path`):
+the main repository's under `src/`, another repository's (`../<repo>/...`) at
+`<name>.proj/<repo>/...`, a directory of its own beside `src`. A canonical
+repository name Bzlmod gives has a `+` in it, so it is never `src` or another
+name the project holds (one that is, an injected repository's, is refused),
+and the relative path survives path mapping, which moves the project's output
+directory as a whole.
 
 Every other package is only resolved against, and its rootUri leads out of the
 project to where its files already are, as `dart_binary`'s package config
@@ -58,6 +68,32 @@ def mangle_package_dir(name):
     for ch in ["/", ":", ".", "+"]:
         name = name.replace(ch, "_")
     return name
+
+# What a staged project holds besides its trees, which no repository's
+# directory may be named.
+_PROJECT_ENTRIES = ["src", ".dart_tool"]
+
+def _tree_of(ctx, trees, short_path, extra_proj_files):
+    """The entry of `trees` for the staged tree holding `short_path`, added if new."""
+    top = _staged_tree(short_path)
+    if top not in trees:
+        if top in _PROJECT_ENTRIES or top in extra_proj_files:
+            fail(("%s: the staged project holds files of repository `%s`, whose name is " +
+                  "one the project already uses.") % (ctx.label, top))
+        trees[top] = struct(files = [], replace_prefixes = {}, repositories = {top: True})
+    return trees[top]
+
+def _repository(short_path):
+    """The canonical name of the repository `short_path` is in, or "" for the main one."""
+    if short_path.startswith("../"):
+        return short_path.split("/")[1]
+    return ""
+
+def _repo_relative(short_path):
+    """`short_path` relative to its repository's root."""
+    if short_path.startswith("../"):
+        return "/".join(short_path.split("/")[2:])
+    return short_path
 
 def _external_sub_path(package_root):
     """Returns the repo-relative directory of an external `package_root`.
@@ -153,16 +189,40 @@ def pubspec_stub(packages, dart_sdk_info, name = "analyze_stub"):
             break
     return derived_pubspec(name, sdk, packages)
 
+def staged_path(short_path):
+    """Where the file or directory at `short_path` sits in a staged project, relative to the project directory.
+
+    `src/<short_path>`, normalized: the main repository's files under `src/`,
+    another repository's (`../<repo>/...`) under `<repo>/`, beside it (see the
+    module docstring).
+
+    Args:
+      short_path: A File's `short_path`, or a `package_root`.
+
+    Returns:
+      The project-relative path string.
+    """
+    if short_path.startswith("../"):
+        return short_path[len("../"):]
+    return "src/" + short_path if short_path else "src"
+
+def _staged_tree(short_path):
+    """The top directory of the staged project that holds `short_path`: `src`, or its repository."""
+    return staged_path(short_path).split("/")[0]
+
 def _deepest_root_record(short_path, index):
     """The record whose `package_root` is the deepest directory holding `short_path`.
 
-    Tries the path itself, then each ancestor directory, then the empty root.
+    Tries the path itself, then each ancestor directory, then, for a path in
+    the main repository, the empty root.
     """
     parts = short_path.split("/")
     for i in range(len(parts), 0, -1):
         record = index.get("/".join(parts[:i]))
         if record != None:
             return record
+    if short_path.startswith("../"):
+        return None
     return index.get("")
 
 def test_working_directory(short_path, packages, workspace_name):
@@ -203,10 +263,11 @@ def test_working_directory(short_path, packages, workspace_name):
 def project_layout(packages, files, home_files):
     """Decides which files a staged project holds and which it points out to.
 
-    A home package is the main-repo package whose root holds one of
-    `home_files` — the deepest such root, as Dart attributes a file. Its files
-    are staged under `src/` with the files no package owns; every other
-    package's files stay outside the project (see the module docstring).
+    A home package is the package whose root holds one of `home_files` — the
+    deepest such root, as Dart attributes a file — in whichever repository.
+    Its files are staged in the project with `home_files` and the main
+    repository's files no package owns; every other package's files stay
+    outside the project (see the module docstring).
 
     Args:
       packages: List of DartPackageInfo (from `collect_packages`).
@@ -217,19 +278,18 @@ def project_layout(packages, files, home_files):
       struct(
         packages: `packages`,
         home: dict of `(package_name, package_root)` of each home package record,
-        src_files: the Files staged under `src/`,
+        src_files: the Files staged in the project,
         dep_files: dict of `(package_name, package_root)` to the Files of each
           package record resolved from outside the project,
       )
     """
-    main = [p for p in packages if not p.package_root.startswith("../")]
-    main_index = package_record_index(main)
     index = package_record_index(packages)
     home = {}
     for f in home_files:
-        best = _deepest_root_record(f.short_path, main_index)
+        best = _deepest_root_record(f.short_path, index)
         if best != None:
             home[(best.package_name, best.package_root)] = True
+    worked_on = {f.path: True for f in home_files}
 
     src_files = []
     dep_files = {}
@@ -237,11 +297,15 @@ def project_layout(packages, files, home_files):
         owner = package_record_for_index(f.short_path, index)
         if owner != None and (owner.package_name, owner.package_root) not in home:
             dep_files.setdefault((owner.package_name, owner.package_root), []).append(f)
-        elif not f.short_path.startswith("../"):
+        elif owner != None or not f.short_path.startswith("../") or f.path in worked_on:
             src_files.append(f)
-
-        # An external file no package owns has no `package:` URI to serve;
-        # nothing could resolve it from the staged project.
+        else:
+            # Another repository's file no package owns has no `package:` URI
+            # to serve, and nothing resolves it from the staged project, but
+            # its home package's own (a test, an entrypoint).
+            root = _deepest_root_record(f.short_path, index)
+            if root != None and (root.package_name, root.package_root) in home:
+                src_files.append(f)
 
     return struct(packages = packages, home = home, src_files = src_files, dep_files = dep_files)
 
@@ -277,12 +341,13 @@ def staged_pubspec_paths(layout):
       layout: The `project_layout` struct.
 
     Returns:
-      Sorted list of `src/...` path strings, one per stub pubspec.
+      Sorted list of project-relative path strings (`staged_path`), one per
+      stub pubspec.
     """
-    return [
-        ("src/%s/pubspec.yaml" % package_root) if package_root else "src/pubspec.yaml"
+    return sorted([
+        staged_path(package_root) + "/pubspec.yaml"
         for package_root, _ in main_package_roots(layout)
-    ]
+    ])
 
 def in_place_root(files, package_root, output_root):
     """Returns where a package's files sit, if the project can point there.
@@ -404,41 +469,58 @@ def stage_dart_project(ctx, layout, dart_sdk_info, extra_proj_files = {}, name =
     name = name or ctx.label.name
     packages = layout.packages
 
+    # One tree per top directory of the project: `src` for the main
+    # repository, and one per other repository a home package is in.
+    trees = {"src": struct(files = [], replace_prefixes = {}, repositories = {})}
+    for f in layout.src_files:
+        _tree_of(ctx, trees, f.short_path, extra_proj_files).files.append(f)
+
     # One stub pubspec per home package root (see the module docstring for
     # why lints need it). The stubs cannot be declared at their final paths —
-    # `<name>.proj/src` is a tree artifact, and Bazel rejects declared files
-    # under a declared directory — so each is written to a sibling
-    # `.pkgstubs` staging spot and mapped into place by the same
-    # `copy_to_directory` that assembles the tree.
-    stub_files = []
-    replace_prefixes = {}
-    for package_root, package_name in main_package_roots(layout):
-        stub = ctx.actions.declare_file("{}.pkgstubs/{}/pubspec.yaml".format(
-            name,
-            mangle_package_dir(package_root) if package_root else "_root",
-        ))
+    # each tree is a tree artifact, and Bazel rejects declared files under a
+    # declared directory — so each is written to a sibling `.pkgstubs`
+    # staging spot and mapped into place by the same `copy_to_directory`
+    # that assembles its tree.
+    for i, root in enumerate(main_package_roots(layout)):
+        package_root, package_name = root
+
+        # Numbered, so no stub's directory is a prefix of another's.
+        stub = ctx.actions.declare_file("{}.pkgstubs/{}/pubspec.yaml".format(name, i))
         ctx.actions.write(stub, pubspec_stub(packages, dart_sdk_info, name = package_name))
+        tree = _tree_of(ctx, trees, package_root, extra_proj_files)
 
-        # Key on the stub's workspace-relative directory: with `root_paths=[]`
-        # that is exactly the path prefix it would keep inside the tree.
-        replace_prefixes[stub.short_path.rsplit("/", 1)[0]] = package_root
-        stub_files.append(stub)
+        # Key on the stub's directory as `copy_to_directory` sees it with
+        # `root_paths=[]`: repo-relative, for a stub this rule or aspect
+        # declares in another repository than the main one.
+        stub_repo = _repository(stub.short_path)
+        if stub_repo:
+            tree.repositories[stub_repo] = True
+        within = _external_sub_path(package_root) if package_root.startswith("../") else package_root
+        tree.replace_prefixes[_repo_relative(stub.short_path).rsplit("/", 1)[0]] = within
+        tree.files.append(stub)
 
-    src_tree = assemble_source_dir(
-        ctx,
-        name + ".proj/src",
-        layout.src_files + stub_files,
-        # Keep workspace-relative paths: each home package's package_root must be
-        # a real directory under src/ for its rootUri to hold.
-        root_paths = [],
-        replace_prefixes = replace_prefixes,
-    )
+    inputs = []
+    src_tree = None
+    for top, tree in trees.items():
+        staged = assemble_source_dir(
+            ctx,
+            name + ".proj/" + top,
+            tree.files,
+            # Keep workspace- (or repo-) relative paths: each home package's
+            # package_root must be a real directory in its tree for its
+            # rootUri to hold.
+            root_paths = [],
+            replace_prefixes = tree.replace_prefixes,
+            include_external_repositories = sorted(tree.repositories.keys()),
+        )
+        inputs.append(staged)
+        if top == "src":
+            src_tree = staged
     package_config = ctx.actions.declare_file(name + ".proj/.dart_tool/package_config.json")
 
-    inputs = [src_tree]
     root_uris = {}
     for key in layout.home:
-        root_uris[key] = "../src/" + key[1] if key[1] else "../src"
+        root_uris[key] = "../" + staged_path(key[1])
     for key, resolved in resolve_package_exec_roots_from_outside(
         ctx,
         name,

@@ -122,9 +122,10 @@ Future<Result> analyze(Args args, {LibraryPlugins? plugins}) async {
 /// target's.
 Set<String> _checked(Args args, String project) {
   if (args.all('own').isEmpty) throw ArgsException('give `--own`');
+  final staged = StagedProject(project);
   return {
     for (final path in [...args.all('own'), ...args.all('governing-options')])
-      p.join(project, 'src', p.joinAll(path.split('/'))),
+      staged.pathOf(path),
   };
 }
 

@@ -13,6 +13,9 @@ import '../../../analysis/lib/summary_context.dart' as shared;
 
 import 'args.dart';
 
+// ignore: avoid_relative_lib_imports
+export '../../../analysis/lib/summary_context.dart' show StagedProject;
+
 /// A fresh context collection over `--project`, with `--sdk-summary` and
 /// every `--summary`, and `--options` for every file when given.
 AnalysisContextCollectionImpl newCollection(Args args) =>

@@ -9,6 +9,9 @@ dart_library(
     name = "app",
     srcs = ["lib/app.dart"],
     package = ":pubspec-metadata",
-    visibility = ["//dart/tests/summary_analysis_fixture:__pkg__"],
+    visibility = [
+        "//dart/tests/summary_analysis_fixture:__pkg__",
+        "@fetched_fixtures//summary_analysis:__pkg__",
+    ],
     deps = ["//dart/tests/summary_analysis_fixture/dep"],
 )

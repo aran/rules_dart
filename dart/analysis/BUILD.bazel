@@ -51,7 +51,7 @@ dart_package_metadata(
 
 # `package:rules_dart_analysis/summary_context.dart`: the analysis context of a
 # target's own files against its dependencies' analyzer summaries, for a
-# program an aspect runs with `summary_analysis_inputs`
+# program a rule or an aspect runs with `summary_analysis_inputs`
 # (`@rules_dart//dart:utils.bzl`).
 dart_library(
     name = "analysis",

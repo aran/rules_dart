@@ -1,0 +1,15 @@
+load(":rules.bzl", "rule_resolution")
+
+# A rule of this repository analyzing a library of this repository, as a
+# module's own rule analyzes its own code, and one of the main repository.
+rule_resolution(
+    name = "app_resolution",
+    lib = "//summary_analysis/app",
+    visibility = ["//visibility:public"],
+)
+
+rule_resolution(
+    name = "main_app_resolution",
+    lib = "@rules_dart//dart/tests/summary_analysis_fixture/app",
+    visibility = ["//visibility:public"],
+)

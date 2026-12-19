@@ -1,0 +1,2 @@
+../+local_repository+fetched_fixtures/summary_analysis/app/lib/app.dart: greeter: Greeter from package:fetched_summary_dep/greeting.dart, doc comment: null, name offset: null
+../+local_repository+fetched_fixtures/summary_analysis/app/lib/app.dart: length: int from dart:core, doc comment: null, name offset: null

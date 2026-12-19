@@ -145,13 +145,18 @@ dart_info = _dart_info
 SUMMARY_ATTRS = _SUMMARY_ATTRS
 
 # An analysis of a target's own files against its dependencies' analyzer
-# summaries, by a program of your own that an aspect runs, as `dart_analyze`
-# runs the summary analyzer: see `summary_analysis_inputs`. The program depends
-# on `@rules_dart//dart:analyzer`, the resolved SDK's `package:analyzer`, the
-# one analyzer that reads the SDK's summaries, and builds its context with
-# `@rules_dart//dart/analysis`:
+# summaries, by a program of your own that a rule or an aspect runs, as
+# `dart_analyze` runs the summary analyzer: see `summary_analysis_inputs`. It
+# serves a target in any repository; which to analyze is the caller's choice.
+# The program depends on `@rules_dart//dart:analyzer`, the resolved SDK's
+# `package:analyzer`, the one analyzer that reads the SDK's summaries, and
+# builds its context with `@rules_dart//dart/analysis`. An aspect that checks
+# the main repository's code only, as this one does, skips the pub packages
+# and other repositories `deps` reaches:
 #
 #     def _impl(target, ctx):
+#         if target.label.repo_name:
+#             return []
 #         inputs = summary_analysis_inputs(ctx, target, ctx.label.name + ".my_check")
 #         if inputs == None:
 #             return []
@@ -187,7 +192,7 @@ SUMMARY_ATTRS = _SUMMARY_ATTRS
 #     )
 summary_analysis_inputs = _summary_analysis_inputs
 
-# What an aspect calling `summary_analysis_inputs` merges into its `attrs`.
+# What a rule or aspect calling `summary_analysis_inputs` merges into its `attrs`.
 SUMMARY_ANALYSIS_ATTRS = _SUMMARY_ANALYSIS_ATTRS
 
 # The package a target is part of, declared as rules_dart's rules declare it. A

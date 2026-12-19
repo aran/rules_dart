@@ -20,10 +20,10 @@ Future<void> main(List<String> args) async {
     sdkSummary: values['--sdk-summary']!.single,
     librarySummaries: values['--summary'] ?? const [],
   );
+  final project = StagedProject(values['--project']!.single);
   final lines = <String>[];
   try {
     for (final context in collection.contexts) {
-      final root = context.contextRoot.root.path;
       final files =
           context.contextRoot
               .analyzedFiles()
@@ -32,17 +32,19 @@ Future<void> main(List<String> args) async {
             ..sort();
       for (final path in files) {
         final result = await context.currentSession.getResolvedUnit(path);
-        // With `/` on Windows too, as the expected output has it.
-        final relative = path.substring(root.length + 1).replaceAll(r'\', '/');
+        final name = project.shortPathOf(path)!;
+        if (project.pathOf(name) != path) {
+          throw StateError('$name is not staged at $path');
+        }
         if (result is! ResolvedUnitResult) {
-          lines.add('$relative: not resolved');
+          lines.add('$name: not resolved');
           continue;
         }
         for (final variable in result.libraryElement.topLevelVariables) {
           final type = variable.type;
           final declaration = type is InterfaceType ? type.element : null;
           lines.add(
-            '$relative: ${variable.name}: '
+            '$name: ${variable.name}: '
             '${type.getDisplayString()} from ${declaration?.library.uri}, '
             'doc comment: ${declaration?.documentationComment}, '
             'name offset: ${declaration?.firstFragment.nameOffset}',

@@ -2,7 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 load("//dart:providers.bzl", "DartPackageInfo")
-load("//dart/private:project_staging.bzl", "in_place_root", "main_package_roots", "project_layout", "pubspec_stub", "staged_package_config_content", "test_working_directory")
+load("//dart/private:dart_analyze_aspect.bzl", "governing_options")
+load("//dart/private:project_staging.bzl", "in_place_root", "main_package_roots", "project_layout", "pubspec_stub", "staged_package_config_content", "staged_path", "staged_pubspec_paths", "test_working_directory")
 load(":small_suite.bzl", "small_unittest_suite")
 
 def _pkg(name, language_version = "", package_root = ""):
@@ -81,6 +82,71 @@ def _layout_deepest_root_test_impl(ctx):
     # The nested package's root holds the entrypoint, not the root package's.
     asserts.equals(env, {("inner", "pkgs/inner"): True}, layout.home)
     asserts.equals(env, {("root", ""): ["lib/root.dart"]}, {k: _paths(v) for k, v in layout.dep_files.items()})
+    return unittest.end(env)
+
+def _layout_external_home_test_impl(ctx):
+    env = unittest.begin(ctx)
+    pkgs = [
+        _pkg("root"),
+        _pkg("app", package_root = "../+ext+repo/app"),
+        _pkg("dep", package_root = "../+ext+repo/dep"),
+    ]
+    own = _file("../+ext+repo/app/lib/app.dart")
+    loose = _file("../+ext+repo/loose.dart")
+    files = [
+        own,
+        _file("../+ext+repo/app/test/app_test.dart"),
+        _file("../+ext+repo/app/README.md"),
+        _file("../+ext+repo/dep/lib/dep.dart"),
+        _file("../+ext+repo/dep/README.md"),
+        loose,
+        _file("lib/root.dart"),
+        _file("analysis_options.yaml"),
+    ]
+    layout = project_layout(pkgs, files, [own, loose])
+
+    # Another repository's file's package is home, never the main repository's
+    # root package. Its files are staged with the files the action works on;
+    # another of that repository's files no home package holds stays out.
+    asserts.equals(env, {("app", "../+ext+repo/app"): True}, layout.home)
+    asserts.equals(
+        env,
+        [
+            "../+ext+repo/app/README.md",
+            "../+ext+repo/app/lib/app.dart",
+            "../+ext+repo/app/test/app_test.dart",
+            "../+ext+repo/loose.dart",
+            "analysis_options.yaml",
+        ],
+        _paths(layout.src_files),
+    )
+    asserts.equals(
+        env,
+        {("dep", "../+ext+repo/dep"): ["../+ext+repo/dep/lib/dep.dart"], ("root", ""): ["lib/root.dart"]},
+        {k: _paths(v) for k, v in layout.dep_files.items()},
+    )
+    asserts.equals(env, ["+ext+repo/app/pubspec.yaml"], staged_pubspec_paths(layout))
+    return unittest.end(env)
+
+def _staged_path_test_impl(ctx):
+    env = unittest.begin(ctx)
+
+    # `src/<short_path>`, normalized.
+    asserts.equals(env, "src", staged_path(""))
+    asserts.equals(env, "src/app/lib/a.dart", staged_path("app/lib/a.dart"))
+    asserts.equals(env, "+ext+repo", staged_path("../+ext+repo"))
+    asserts.equals(env, "+ext+repo/app/lib/a.dart", staged_path("../+ext+repo/app/lib/a.dart"))
+    return unittest.end(env)
+
+def _options_govern_main_repository_test_impl(ctx):
+    env = unittest.begin(ctx)
+    root = _file("analysis_options.yaml")
+    config = struct(options_files = [root])
+
+    # The main repository's options govern its files, and never another
+    # repository's, which get the SDK's defaults.
+    asserts.equals(env, [root], governing_options(config, [_file("lib/a.dart")]))
+    asserts.equals(env, [], governing_options(config, [_file("../+ext+repo/lib/a.dart")]))
     return unittest.end(env)
 
 def _config_skips_unstaged_test_impl(ctx):
@@ -167,6 +233,9 @@ _t5_test = unittest.make(_config_skips_unstaged_test_impl)
 _t6_test = unittest.make(_in_place_test_impl)
 _t7_test = unittest.make(_dependencies_test_impl)
 _t8_test = unittest.make(_test_working_directory_test_impl)
+_t9_test = unittest.make(_layout_external_home_test_impl)
+_t10_test = unittest.make(_staged_path_test_impl)
+_t11_test = unittest.make(_options_govern_main_repository_test_impl)
 
 def project_staging_test_suite(name):
-    small_unittest_suite(name, _t0_test, _t1_test, _t2_test, _t3_test, _t4_test, _t5_test, _t6_test, _t7_test, _t8_test)
+    small_unittest_suite(name, _t0_test, _t1_test, _t2_test, _t3_test, _t4_test, _t5_test, _t6_test, _t7_test, _t8_test, _t9_test, _t10_test, _t11_test)

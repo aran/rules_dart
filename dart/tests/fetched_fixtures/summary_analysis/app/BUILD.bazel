@@ -1,0 +1,16 @@
+load("@rules_dart//dart:defs.bzl", "dart_library", "dart_package_metadata")
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "fetched_summary_app",
+)
+
+# A library of a repository other than the main one, analyzed against the
+# summary of `dep` by a rule of this repository and one of the main one.
+dart_library(
+    name = "app",
+    srcs = ["lib/app.dart"],
+    package = ":pubspec-metadata",
+    visibility = ["//visibility:public"],
+    deps = ["//summary_analysis/dep"],
+)

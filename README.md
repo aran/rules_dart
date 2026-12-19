@@ -2266,8 +2266,9 @@ bazel test //... --@rules_dart//dart:analysis_summaries=false
 ### Your own analysis against summaries
 
 A check of your own written on `package:analyzer` can run the way
-`dart_analyze` does: an aspect runs your program on each target, and the
-program reads the target's own files against its dependencies' summaries.
+`dart_analyze` does: an aspect (or a rule) runs your program on each target,
+and the program reads the target's own files against its dependencies'
+summaries.
 
 Build the program on `@rules_dart//dart:analyzer`, not on `analyzer` from pub.
 Only the analyzer that wrote a summary can read it, and this is that analyzer's
@@ -2293,6 +2294,16 @@ project directory, the SDK summary, the dependencies' summaries and the
 action's inputs. It returns `None` for a target with nothing to analyze, and an
 `error` when the inputs can't be had, such as with summaries off, for the aspect
 to fail with or skip. The comment above it in `utils.bzl` has a whole aspect.
+
+It analyzes a target in any repository, so an aspect that walks `deps` into
+pub packages should skip those itself, with `if target.label.repo_name:
+return []`. A rule can call it too, on a target in one of its attributes,
+wherever the rule and the target are. Your `analysis_config` options apply to
+the main repository's files; another repository's get the SDK's defaults.
+
+In the program, `StagedProject(project).shortPathOf(path)` gives a file's Bazel
+`short_path`, to name it in what you write. Use it rather than working out paths
+in the staged project, whose layout may change.
 
 An element read from a summary has a library's declarations and nothing more: no
 doc comment, and no offset into its source.

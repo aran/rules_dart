@@ -5,7 +5,10 @@ load("//dart:defs.bzl", "dart_binary")
 dart_binary(
     name = "resolve",
     main = "resolve.dart",
-    visibility = ["//dart/tests/summary_analysis_fixture:__pkg__"],
+    visibility = [
+        "//dart/tests/summary_analysis_fixture:__pkg__",
+        "@fetched_fixtures//summary_analysis:__pkg__",
+    ],
     deps = [
         "//dart:analyzer",
         "//dart/analysis",
