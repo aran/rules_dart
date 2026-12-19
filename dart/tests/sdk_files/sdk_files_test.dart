@@ -11,6 +11,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:runfiles/runfiles.dart';
@@ -204,6 +205,23 @@ void main(List<String> args) {
       );
     });
   });
+
+  test(
+    'coverage runs a kernel with the VM service on',
+    () async {
+      final info = File('${work.path}/vm_service.json');
+      await run(tool('coverage', 'dart'), [
+        '--enable-vm-service=0',
+        '--no-dds',
+        '--write-service-info=${info.uri}',
+        productKernel,
+      ]);
+      expect(jsonDecode(info.readAsStringSync()), contains('uri'));
+    },
+    skip: Abi.current() == Abi.windowsArm64
+        ? 'the SDK lacks the snapshot'
+        : false,
+  );
 
   test('aot_compile builds an exe and an AOT snapshot aot_run runs', () async {
     final binary = '${work.path}/main$exe';
