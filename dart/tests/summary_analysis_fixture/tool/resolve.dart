@@ -32,7 +32,8 @@ Future<void> main(List<String> args) async {
             ..sort();
       for (final path in files) {
         final result = await context.currentSession.getResolvedUnit(path);
-        final relative = path.substring(root.length + 1);
+        // With `/` on Windows too, as the expected output has it.
+        final relative = path.substring(root.length + 1).replaceAll(r'\', '/');
         if (result is! ResolvedUnitResult) {
           lines.add('$relative: not resolved');
           continue;

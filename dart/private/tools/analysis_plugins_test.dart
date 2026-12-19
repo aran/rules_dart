@@ -111,15 +111,20 @@ void main(List<String> args) {
   test('fails the check, printed as `dart analyze` prints it', () {
     final report = readSarif(read(entry('checked')['summaries']!));
     expect(analyzeExitCode(report, fatalInfos: true), 3);
+    // `dart analyze` prints a file's native path.
+    final checked = '$fixture/checked/lib/checked.dart'.replaceAll(
+      '/',
+      Platform.pathSeparator,
+    );
     expect(
       sarif.report(report),
       allOf(
         contains(
-          '$fixture/checked/lib/checked.dart:9:7 - '
+          '$checked:9:7 - '
           "The class 'BadName' starts with 'Bad'. - no_bad_names",
         ),
         contains(
-          '$fixture/checked/lib/checked.dart:3:3 - No await expressions. '
+          '$checked:3:3 - No await expressions. '
           "Try removing the 'await'. - no_await",
         ),
       ),

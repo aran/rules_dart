@@ -324,13 +324,16 @@ Future<List<String>> _analyzeContext(
       }
       if (result is! ErrorsResult) {
         final uri = driver.sourceFactory.pathToUri(path);
+        // With `/` on Windows too, which `Staging.unstage` turns into the
+        // workspace path.
+        final named = path.replaceAll(r'\', '/');
         refusals.add(
           uri != null && driver.sourceFactory.forUri2(uri) is InSummarySource
-              ? '$path is $uri, a library the summary of a dependency holds, '
+              ? '$named is $uri, a library the summary of a dependency holds, '
                     'so the analyzer reads it from that summary and cannot '
                     'check the file here. The target whose summary holds it '
                     'checks it: list it among that target\'s files only.'
-              : 'the analyzer gave no diagnostics for $path ($result).',
+              : 'the analyzer gave no diagnostics for $named ($result).',
         );
         continue;
       }
