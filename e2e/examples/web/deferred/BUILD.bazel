@@ -1,0 +1,65 @@
+load("@rules_dart//dart:defs.bzl", "dart_js_binary", "dart_test", "dart_wasm_binary")
+
+# How Node runs each compiler's program, for //fixtures/external_web too.
+exports_files(
+    [
+        "test/run_js.cjs",
+        "test/run_wasm.mjs",
+    ],
+    visibility = ["//fixtures/external_web:__pkg__"],
+)
+
+# A program with two deferred imports. Each compiler splits them off into files
+# of their own, as many as the program needs, which the entry file loads by
+# name from beside itself.
+_SRCS = [
+    "greeting.dart",
+    "sums.dart",
+]
+
+dart_js_binary(
+    name = "app_js",
+    srcs = _SRCS,
+    main = "main.dart",
+)
+
+# The same without maps, at -O4: the parts are named as at the default level.
+dart_js_binary(
+    name = "app_js_lean",
+    srcs = _SRCS,
+    dart_compile_flags = [
+        "-O4",
+        "--no-source-maps",
+    ],
+    main = "main.dart",
+)
+
+# dart2wasm splits deferred libraries into modules only when asked.
+dart_wasm_binary(
+    name = "app_wasm",
+    srcs = _SRCS,
+    dart_compile_flags = ["--enable-deferred-loading"],
+    main = "main.dart",
+)
+
+dart_test(
+    name = "deferred_test",
+    size = "small",
+    args = [
+        "$(rlocationpath test/run_js.cjs)",
+        "$(rlocationpath test/run_wasm.mjs)",
+        # `node`, and `npm` beside it.
+        "$(rlocationpaths @rules_nodejs//nodejs:current_node_runtime)",
+    ],
+    data = [
+        "main.dart",
+        "test/run_js.cjs",
+        "test/run_wasm.mjs",
+        ":app_js",
+        ":app_js_lean",
+        ":app_wasm",
+        "@rules_nodejs//nodejs:current_node_runtime",
+    ] + _SRCS,
+    main = "test/deferred_test.dart",
+    deps = ["@rules_dart//dart/runfiles"],
+)

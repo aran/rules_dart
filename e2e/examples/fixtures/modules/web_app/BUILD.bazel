@@ -1,0 +1,35 @@
+load("@rules_dart//dart:defs.bzl", "dart_js_binary", "dart_library", "dart_package_metadata", "dart_wasm_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "main.dart",
+    "words.dart",
+    "lib/greeting.dart",
+])
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "web_app",
+)
+
+dart_library(
+    name = "greeting",
+    srcs = ["lib/greeting.dart"],
+    package = ":pubspec-metadata",
+)
+
+dart_js_binary(
+    name = "app_js",
+    srcs = ["words.dart"],
+    main = "main.dart",
+    deps = [":greeting"],
+)
+
+dart_wasm_binary(
+    name = "app_wasm",
+    srcs = ["words.dart"],
+    dart_compile_flags = ["--enable-deferred-loading"],
+    main = "main.dart",
+    deps = [":greeting"],
+)

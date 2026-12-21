@@ -24,6 +24,7 @@ for each directory that needs more; `.bazelrc` is laid out the same way.
 | [`native_hooks`](native_hooks/)            | `record_use`, `hook/link.dart` and data assets via `dart_program_assets`   |
 | [`web/app`](web/app/)                      | JavaScript and WebAssembly compilation with library and pub deps           |
 | [`web/per_compiler`](web/per_compiler/)    | Per-compiler code by `select()`, and the resets other modules' rules use   |
+| [`web/deferred`](web/deferred/)            | Deferred imports: the parts each compiler splits off, run in Node          |
 | [`cross_compile`](cross_compile/)          | Binaries for other platforms, through a `platform_data` transition         |
 | [`gazelle`](gazelle/)                      | BUILD files Gazelle generates with the rules_dart plugin                   |
 | [`custom_rules`](custom_rules/)            | Your own rules on rules_dart's exported helpers                            |

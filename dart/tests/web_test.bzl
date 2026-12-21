@@ -49,3 +49,17 @@ def _web_compile_is_hermetic_test_impl(ctx):
     return analysistest.end(env)
 
 web_compile_hermetic_test = analysistest.make(_web_compile_is_hermetic_test_impl)
+
+def _web_output_is_served_dir_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    files = target[DefaultInfo].files.to_list()
+
+    # The program as served: one directory, holding the entry file and every
+    # part the compile splits off, which cannot be named before it runs.
+    asserts.equals(env, 1, len(files), "expected one output, got %s" % files)
+    asserts.true(env, files[0].is_directory, "%s is not a directory" % files[0].short_path)
+    asserts.equals(env, target.label.name, files[0].basename)
+    return analysistest.end(env)
+
+web_output_is_served_dir_test = analysistest.make(_web_output_is_served_dir_test_impl)

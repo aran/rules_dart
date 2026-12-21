@@ -2624,6 +2624,22 @@ dart_wasm_binary(
 )
 ```
 
+Each target builds one directory named after it, holding the program as you
+would serve it. `:app` builds `app/`, with `app.js` and its source map.
+`:app_wasm` builds `app_wasm/`, with `app_wasm.wasm`, the `app_wasm.mjs` loader,
+`app_wasm.support.js` and the map. A deferred import adds files whose number
+depends on the program: dart2js writes an `app.js_<n>.part.js` for each part it
+splits off, and `app.js` loads them by name from its own directory. dart2wasm
+splits deferred libraries into `app_wasm_module<n>.wasm` files only when
+`dart_compile_flags` has `--enable-deferred-loading`, and your page loads them
+through the `loadDeferredModules` function it passes to the loader. Serve the
+directory as it is. A genrule names it with `$(execpath :app)` and the entry
+file inside it as `$(execpath :app)/app.js`.
+
+Since the directory takes the target's name, that name can't also be a directory
+other targets generate files in: a target named `web` fails to build beside one
+that generates `web/config.g.dart`. Give one of them another name.
+
 ### Per-compiler code
 
 Most code that differs between native and web needs nothing from Bazel. A

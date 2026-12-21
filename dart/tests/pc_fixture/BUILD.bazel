@@ -1,7 +1,7 @@
 load("//dart:defs.bzl", "dart_binary", "dart_js_binary", "dart_library", "dart_package_metadata", "dart_test")
 load("//dart/tests:package_config_test.bzl", "package_config_own_srcs_test")
 load("//dart/tests:path_mapping_test.bzl", "path_mapping_test")
-load("//dart/tests:web_test.bzl", "web_compile_hermetic_test")
+load("//dart/tests:web_test.bzl", "web_compile_hermetic_test", "web_output_is_served_dir_test")
 
 dart_package_metadata(
     name = "pubspec-metadata",
@@ -53,6 +53,12 @@ dart_js_binary(
 
 web_compile_hermetic_test(
     name = "web_compile_hermetic_test",
+    size = "small",
+    target_under_test = ":pc_web",
+)
+
+web_output_is_served_dir_test(
+    name = "web_output_is_served_dir_test",
     size = "small",
     target_under_test = ":pc_web",
 )

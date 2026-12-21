@@ -1,0 +1,4 @@
+# A module with web programs of its own, for //fixtures/external_web.
+module(name = "web_app")
+
+bazel_dep(name = "rules_dart", version = "0.0.0")

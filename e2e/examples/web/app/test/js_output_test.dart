@@ -5,11 +5,14 @@ import 'package:runfiles/runfiles.dart';
 /// Asserts the compiled JS actually carries the behavior the rule promises:
 /// the space-containing define survived intact, the root package's (empty
 /// package_root) sources were staged, and the external pub package resolved.
-/// The `.js.map` the script points at is an output, also reachable alone
-/// through the `source_map` output group, and names no absolute path.
+/// The `.js.map` the script points at is beside it in the directory the
+/// target outputs, and names no absolute path.
 void main(List<String> args) {
   final r = Runfiles.create();
-  final js = File(r.rlocation('_main/web/app/app.js')).readAsStringSync();
+  if (args.single != '_main/web/app/app') {
+    throw StateError('app is ${args.single}, not one directory');
+  }
+  final js = File(r.rlocation('_main/web/app/app/app.js')).readAsStringSync();
 
   void expectContains(String needle, String why) {
     if (!js.contains(needle)) {
@@ -27,12 +30,9 @@ void main(List<String> args) {
   if (!js.contains('sourceMappingURL=app.js.map')) {
     throw StateError('app.js does not point at app.js.map');
   }
-  final mapFile = File(r.rlocation('_main/web/app/app.js.map'));
+  final mapFile = File(r.rlocation('_main/web/app/app/app.js.map'));
   if (!mapFile.existsSync()) {
-    throw StateError('app.js.map is not an output of app');
-  }
-  if (args.single != '_main/web/app/app.js.map') {
-    throw StateError('source_map output group gave ${args.single}');
+    throw StateError('app.js.map is not beside app.js');
   }
   final map = mapFile.readAsStringSync();
   if (map.contains('/Users/') ||

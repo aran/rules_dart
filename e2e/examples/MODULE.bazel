@@ -321,6 +321,17 @@ pub.from_lock(
     lock = "//web/per_compiler/tools:pubspec.lock",
 )
 
+# web/deferred: Node, which runs the compiled programs as a page would. Its
+# toolchains are registered by rules_nodejs itself.
+bazel_dep(name = "rules_nodejs", version = "6.7.7", dev_dependency = True)
+
+# fixtures/external_web: a module with web programs of its own.
+bazel_dep(name = "web_app", version = "0.0.0")
+local_path_override(
+    module_name = "web_app",
+    path = "fixtures/modules/web_app",
+)
+
 # cross_compile: the platforms it builds for.
 bazel_dep(name = "rules_platform", version = "0.1.0")
 

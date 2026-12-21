@@ -30,42 +30,26 @@ dart_wasm_binary(
     ],
 )
 
-# The source map picked out by output group.
-filegroup(
-    name = "app_map",
-    srcs = [":app"],
-    output_group = "source_map",
-)
-
+# Each binary's output is one directory, the program as served, named as a
+# genrule's `$(execpath)` or a test's `$(rlocationpath)` names it.
 dart_test(
     name = "js_output_test",
     size = "small",
-    args = ["$(rlocationpath :app_map)"],
-    data = [
-        ":app",
-        ":app_map",
-    ],
+    args = ["$(rlocationpath :app)"],
+    data = [":app"],
     main = "test/js_output_test.dart",
     deps = ["@rules_dart//dart/runfiles"],
-)
-
-# The loader picked out by output group, as a genrule's `$(execpath)` would.
-filegroup(
-    name = "app_wasm_mjs",
-    srcs = [":app_wasm"],
-    output_group = "mjs",
 )
 
 dart_test(
     name = "wasm_output_test",
     size = "small",
-    args = ["$(rlocationpath :app_wasm_mjs)"],
+    args = ["$(rlocationpath :app_wasm)"],
     # The sources the map names, which it must name relative to itself.
     data = [
         "config.dart",
         "main.dart",
         ":app_wasm",
-        ":app_wasm_mjs",
         "//:lib/root_greet.dart",
         "//web/app/greet",
         "@pub_deps//:characters",

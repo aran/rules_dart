@@ -1,0 +1,1 @@
+String word() => 'another module';

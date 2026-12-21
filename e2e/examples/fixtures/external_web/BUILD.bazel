@@ -1,0 +1,29 @@
+load("@rules_dart//dart:defs.bzl", "dart_test")
+
+# The web programs of another module, built from this workspace: compiled in
+# their own repository's directory, they run and their maps find their sources
+# as this workspace's do.
+dart_test(
+    name = "external_web_test",
+    size = "small",
+    args = [
+        "$(rlocationpath @web_app//:app_js)",
+        "$(rlocationpath @web_app//:app_wasm)",
+        "$(rlocationpath //web/deferred:test/run_js.cjs)",
+        "$(rlocationpath //web/deferred:test/run_wasm.mjs)",
+        # `node`, and `npm` beside it.
+        "$(rlocationpaths @rules_nodejs//nodejs:current_node_runtime)",
+    ],
+    data = [
+        "//web/deferred:test/run_js.cjs",
+        "//web/deferred:test/run_wasm.mjs",
+        "@rules_nodejs//nodejs:current_node_runtime",
+        "@web_app//:app_js",
+        "@web_app//:app_wasm",
+        "@web_app//:lib/greeting.dart",
+        "@web_app//:main.dart",
+        "@web_app//:words.dart",
+    ],
+    main = "test/external_web_test.dart",
+    deps = ["@rules_dart//dart/runfiles"],
+)
