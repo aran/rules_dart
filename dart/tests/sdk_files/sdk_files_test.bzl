@@ -7,9 +7,11 @@ an action short of a file. Whether a set is enough for its use is
 `sdk_files_test`'s question: it runs each use against `sdk_file_set_copy`, a
 directory holding copies of that set's files only, and a cross compile with
 `sdk_cache_home`, a home holding copies of the target's binaries.
+`coverage_runfiles_test` checks that a `dart_test` under coverage carries the
+`coverage` set.
 """
 
-load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
 load("//dart:toolchain.bzl", "SDK_FILE_SETS")
 load("//dart/private:toolchains_repo.bzl", "SDK_CACHE_DIR")
 
@@ -19,12 +21,14 @@ _DART = ["bin/dart"]
 _DARTVM = ["bin/dartvm"]
 _DARTAOTRUNTIME = ["bin/dartaotruntime"]
 _DARTDEV = ["bin/snapshots/dartdev_aot.dart.snapshot"]
+_VM_SERVICE = ["bin/snapshots/dart_runtime_service_vm.dart.snapshot"]
 _ANALYZER_SDK = ["lib/_internal/allowed_experiments.json", "version"]
 
 # Every set's files on the pinned SDK. `analyze` and `codegen` also hold every
 # `.dart` file under `lib/`, which is checked separately.
 _EXPECTED = {
     "run": _DART + _DARTVM,
+    "coverage": _DART + _DARTVM + _VM_SERVICE,
     "aot_run": _DARTAOTRUNTIME,
     "aot_compile": _DART + _DARTAOTRUNTIME + _DARTDEV + [
         "bin/snapshots/gen_kernel_aot.dart.snapshot",
@@ -62,6 +66,12 @@ _EXPECTED = {
 
 _WITH_LIBRARY_SOURCES = ["analyze", "codegen"]
 
+def _expected(sdk):
+    # The Windows arm64 SDK ships the VM service's AOT snapshot only.
+    if (sdk.exec_os, sdk.exec_arch) == ("windows", "arm64"):
+        return _EXPECTED | {"coverage": _DART + _DARTVM}
+    return _EXPECTED
+
 def _sdk_root(sdk):
     return sdk.dart.dirname.rpartition("/")[0]
 
@@ -84,7 +94,7 @@ def _sdk_file_sets_test_impl(ctx):
     asserts.equals(env, sorted(SDK_FILE_SETS.keys()), sorted(_EXPECTED.keys()), "the sets pinned here")
     library_sources = [p for p in _relative(sdk.files.all, root) if _is_library_source(p)]
     asserts.true(env, len(library_sources) > 100, "the SDK has its `dart:` sources under lib/")
-    for role, expected in _EXPECTED.items():
+    for role, expected in _expected(sdk).items():
         paths = _relative(getattr(sdk.files, role), root)
         if role in _WITH_LIBRARY_SOURCES:
             asserts.equals(env, library_sources, [p for p in paths if _is_library_source(p)], "the `%s` set's lib/ sources" % role)
@@ -95,6 +105,24 @@ def _sdk_file_sets_test_impl(ctx):
 sdk_file_sets_test = unittest.make(
     _sdk_file_sets_test_impl,
     toolchains = [_TOOLCHAIN],
+)
+
+def _coverage_runfiles_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    runfiles = analysistest.target_under_test(env)[DefaultInfo].default_runfiles.files.to_list()
+    sdk = ctx.attr._toolchain[platform_common.ToolchainInfo].dart_sdk_info
+    for path in _expected(sdk)["coverage"]:
+        asserts.true(
+            env,
+            any([f.path.removesuffix(".exe").endswith("/" + path) for f in runfiles]),
+            "the runfiles of a test under coverage have the SDK's %s" % path,
+        )
+    return analysistest.end(env)
+
+coverage_runfiles_test = analysistest.make(
+    _coverage_runfiles_test_impl,
+    attrs = {"_toolchain": attr.label(default = "//dart:resolved_toolchain")},
+    config_settings = {"//command_line_option:collect_code_coverage": True},
 )
 
 def _sdk_file_set_copy_impl(ctx):

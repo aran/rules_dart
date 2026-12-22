@@ -4,7 +4,7 @@ load("//dart:defs.bzl", "dart_binary", "dart_test")
 load("//dart:toolchain.bzl", "SDK_FILE_SETS")
 load("//dart/private:platforms.bzl", "PLATFORMS")
 load("//dart/private:toolchains_repo.bzl", "CROSS_TARGETS")
-load(":sdk_files_test.bzl", "sdk_cache_home", "sdk_file_set_copy", "sdk_file_sets_test")
+load(":sdk_files_test.bzl", "coverage_runfiles_test", "sdk_cache_home", "sdk_file_set_copy", "sdk_file_sets_test")
 
 unittest.suite(
     "sdk_file_sets",
@@ -86,6 +86,12 @@ dart_test(
         "//dart/runfiles",
         "@ext_pub_deps//:test",
     ],
+)
+
+coverage_runfiles_test(
+    name = "coverage_runfiles_test",
+    size = "small",
+    target_under_test = ":sdk_files_test",
 )
 
 # The way README gives a test that runs SDK commands itself the whole SDK.
