@@ -910,6 +910,30 @@ void main() {
     test('stay as they are when it loads everything', () {
       expect(optionsExcluding(options, []), options);
     });
+
+    test('are left out of the own files, whatever root each is under', () {
+      expect(
+        ownFilesList(
+          ['a.dart', 'bazel-out/x/bin/b.dart', 'external/r/c.dart', 'd.dart'],
+          ['a.dart', 'b.dart', '../r/c.dart', 'd.dart'],
+          ['bazel-out/x/bin/b.dart', 'external/r/c.dart'],
+        ),
+        'a.dart\nd.dart\n',
+      );
+    });
+
+    test('are left out of the own files a directory holds', () {
+      final tree = Directory('${dir.path}/tree/nested')
+        ..createSync(recursive: true);
+      final path = tree.parent.path.replaceAll(r'\', '/');
+      for (final name in ['a.dart', 'b.dart', 'nested/c.dart', 'd.txt']) {
+        File('$path/$name').writeAsStringSync('');
+      }
+      expect(
+        ownFilesList([path], ['../r/lib/gen'], ['$path/b.dart']),
+        '../r/lib/gen/a.dart\n../r/lib/gen/nested/c.dart\n',
+      );
+    });
   });
 
   test('without --check-unused nothing is judged', () async {

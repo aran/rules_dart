@@ -64,17 +64,21 @@ resolve_aspect = aspect(
     toolchains = COPY_TO_DIRECTORY_TOOLCHAINS,
 )
 
+_CONFIG = str(Label("//dart:analysis_config"))
 _SUMMARIES = str(Label("//dart:analysis_summaries"))
 
-def _summaries_transition_impl(_settings, attr):
-    return {_SUMMARIES: attr.summaries}
+def _analysis_transition_impl(_settings, attr):
+    return {
+        _CONFIG: str(Label("//dart/tests/summary_analysis_fixture:analysis_config")),
+        _SUMMARIES: attr.summaries,
+    }
 
-# Builds `target` with analysis against summaries as `summaries` says,
-# whatever the command line says.
-_summaries_transition = transition(
-    implementation = _summaries_transition_impl,
+# Builds `target` with analysis against summaries as `summaries` says, and
+# with the fixture's options, whatever the command line says.
+_analysis_transition = transition(
+    implementation = _analysis_transition_impl,
     inputs = [],
-    outputs = [_SUMMARIES],
+    outputs = [_CONFIG, _SUMMARIES],
 )
 
 def _resolution_impl(ctx):
@@ -89,7 +93,7 @@ resolution = rule(
             default = True,
             doc = "Whether `target` is built with analysis against summaries (`//dart:analysis_summaries`).",
         ),
-        "target": attr.label(mandatory = True, aspects = [resolve_aspect], cfg = _summaries_transition),
+        "target": attr.label(mandatory = True, aspects = [resolve_aspect], cfg = _analysis_transition),
     },
 )
 

@@ -1,0 +1,33 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//dart:defs.bzl", "dart_analysis_options", "dart_library", "dart_package_metadata")
+
+# What a project writes to keep lints off its generated code.
+dart_analysis_options(
+    name = "options",
+    src = "analysis_options.yaml",
+    visibility = ["//dart/tests/summary_analysis_fixture:__pkg__"],
+)
+
+# A library whose one source is generated: its code is its own to analyze.
+write_file(
+    name = "generate",
+    out = "lib/generated.g.dart",
+    content = [
+        "import 'package:summary_analysis_dep/greeting.dart';",
+        "",
+        "final greeter = Greeter();",
+    ],
+)
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "summary_analysis_generated",
+)
+
+dart_library(
+    name = "generated",
+    srcs = [":generate"],
+    package = ":pubspec-metadata",
+    visibility = ["//dart/tests/summary_analysis_fixture:__pkg__"],
+    deps = ["//dart/tests/summary_analysis_fixture/dep"],
+)

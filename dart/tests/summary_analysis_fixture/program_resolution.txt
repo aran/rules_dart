@@ -1,0 +1,3 @@
+dart/tests/summary_analysis_fixture/program/directory/loaded.dart: loaded: int from dart:core, doc comment: null, name offset: null
+dart/tests/summary_analysis_fixture/program/loaded.dart: loaded: int from dart:core, doc comment: null, name offset: null
+dart/tests/summary_analysis_fixture/program/main.dart: program: int from dart:core, doc comment: null, name offset: null

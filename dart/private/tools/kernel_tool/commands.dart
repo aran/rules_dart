@@ -19,6 +19,8 @@ import 'worker_command.dart';
 //   exclude-unloaded
 //             an analysis project's options, leaving out the `srcs` the
 //             target's program does not load
+//   own-files the target's own files an analysis of another rule set's reads,
+//             those in a directory each, leaving out the same ones
 //   entry     a test's main file to a kernel file, with `frontend_server`,
 //             against the modules its imports reach
 //   link      those modules and the entry joined into one file the VM can run
@@ -34,7 +36,7 @@ Future<int> runKernelTool(List<String> argv) async {
   if (argv.contains('--persistent_worker')) return runWorker(argv);
   if (argv.isEmpty || !isCommand(argv.first)) {
     stderr.writeln(
-      'usage: kernel_tool <module|check|exclude-unloaded|entry|frontend|link|digest> @paramsfile',
+      'usage: kernel_tool <module|check|exclude-unloaded|own-files|entry|frontend|link|digest> @paramsfile',
     );
     return 64;
   }
@@ -48,6 +50,8 @@ Future<int> runKernelTool(List<String> argv) async {
         return await runCheck(args, err: stderr);
       case 'exclude-unloaded':
         return runExcludeUnloaded(args);
+      case 'own-files':
+        return runOwnFiles(args);
       case 'entry':
         return await runEntry(args);
       case 'frontend':

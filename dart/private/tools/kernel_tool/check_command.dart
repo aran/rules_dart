@@ -246,3 +246,23 @@ int runExcludeUnloaded(Args args) {
   );
   return 0;
 }
+
+/// `own-files`: the `--own-short-path` of each `--own`, an exec path, a line
+/// each, to `--output`, with each `.dart` file in place of a directory holding
+/// it. Those the `--report`, if any, says the target's program does not load
+/// are left out.
+int runOwnFiles(Args args) {
+  final report = switch (args.optional('report')) {
+    final path? =>
+      jsonDecode(File(path).readAsStringSync()) as Map<String, Object?>,
+    null => null,
+  };
+  File(args.one('output')).writeAsStringSync(
+    ownFilesList(
+      args.all('own'),
+      args.all('own-short-path'),
+      (report?['notLoaded'] as List? ?? const []).cast<String>(),
+    ),
+  );
+  return 0;
+}

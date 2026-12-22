@@ -34,6 +34,7 @@ const _optionsByCommand = {
     'output', //
   },
   'exclude-unloaded': {'report', 'options', 'output'},
+  'own-files': {'report', 'own', 'own-short-path', 'output'},
   'digest': {'input', 'output'},
 };
 

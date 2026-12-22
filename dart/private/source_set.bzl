@@ -43,7 +43,7 @@ def needs_source_assembly(srcs):
             return True
     return False
 
-def assemble_source_dir(ctx, name, srcs, root_paths = ["."], replace_prefixes = {}, include_external_repositories = []):
+def assemble_source_dir(ctx, name, srcs, root_paths = ["."], replace_prefixes = {}, include_external_repositories = [], exclude_srcs_patterns = []):
     """Assembles `srcs` into one tree-artifact directory and returns it.
 
     Source and generated files are copied into a single declared directory at
@@ -60,6 +60,8 @@ def assemble_source_dir(ctx, name, srcs, root_paths = ["."], replace_prefixes = 
       include_external_repositories: `copy_to_directory` external repo name
         patterns; external files are excluded unless their repo matches, and
         matching files are staged at their repo-relative paths.
+      exclude_srcs_patterns: `copy_to_directory` patterns of the paths left
+        out, matched before `replace_prefixes`.
 
     Returns:
       The assembled directory File (a tree artifact).
@@ -74,6 +76,7 @@ def assemble_source_dir(ctx, name, srcs, root_paths = ["."], replace_prefixes = 
         root_paths = root_paths,
         replace_prefixes = replace_prefixes,
         include_external_repositories = include_external_repositories,
+        exclude_srcs_patterns = exclude_srcs_patterns,
         # Always copy. `copy_to_directory`'s default hardlinks every file that
         # is not a source file, and a generated symlink to a source file is one:
         # hardlinking it links the user's file, which Bazel then makes

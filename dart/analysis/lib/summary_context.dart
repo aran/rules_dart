@@ -10,7 +10,8 @@
 /// program of your own, run by a rule or an aspect: `summary_analysis_inputs`
 /// in `@rules_dart//dart:utils.bzl` stages the target's project and names the
 /// summaries, [summaryContextCollection] reads them, and [StagedProject] says
-/// what each file is called outside the project.
+/// which files are the target's own and what each is called outside the
+/// project.
 ///
 /// A summary is read only by the analyzer that wrote it, which is built from
 /// the source of the SDK the analysis is for: depend on
@@ -23,6 +24,10 @@ library;
 // `package:analyzer` reads and writes summaries only in its `src/` API.
 // ignore_for_file: implementation_imports
 
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/analysis_context.dart';
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/file_system/physical_file_system.dart';
 import 'package:analyzer/src/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/src/dart/analysis/byte_store.dart';
@@ -40,7 +45,8 @@ import 'package:analyzer/src/dart/analysis/experiments.dart';
 /// a persistent worker may build one per request.
 ///
 /// Paths may be relative to the current directory. The files its contexts
-/// analyze are the target's own; [StagedProject.shortPathOf] names them.
+/// analyze are those `dart analyze` would: the target's own, less what the
+/// options' `exclude:` leaves out. [StagedProject.ownFiles] gives them all.
 AnalysisContextCollectionImpl summaryContextCollection({
   required String project,
   required String sdkSummary,
@@ -63,8 +69,8 @@ AnalysisContextCollectionImpl summaryContextCollection({
 }
 
 /// The project `summary_analysis_inputs` stages for a target, at the
-/// directory `inputs.project.dirname` names: where each of its files comes
-/// from.
+/// directory `inputs.project.dirname` names: which of its files are the
+/// target's own, and where each comes from.
 ///
 /// Where a file sits in the project is this class's to know: name files by
 /// [shortPathOf], and find them by [pathOf].
@@ -78,6 +84,45 @@ final class StagedProject {
 
   /// The project's directory, absolute.
   final String path;
+
+  /// The target's own `.dart` files, by absolute path, each with the context
+  /// of [collection], a [summaryContextCollection] of this project, to read it
+  /// in.
+  ///
+  /// They are all there whatever the options `exclude:`, which says what to
+  /// lint, not what the target's code is: generated files are commonly
+  /// excluded. So [AnalysisContextCollection.contextFor] refuses some of them.
+  /// A file that a `dart_binary` or a `dart_test` shares through an entry of
+  /// its `srcs` holding several, and its program does not load, is left out,
+  /// since what it imports need not resolve.
+  Iterable<({AnalysisContext context, String path})> ownFiles(
+    AnalysisContextCollection collection,
+  ) {
+    final list = File(_paths.join(path, 'own_files.txt'));
+    return [
+      for (final shortPath in list.readAsLinesSync())
+        if (pathOf(shortPath) case final file)
+          (context: _innermost(collection, file), path: file),
+    ];
+  }
+
+  /// The context of [collection] with the deepest root holding [file].
+  static AnalysisContext _innermost(
+    AnalysisContextCollection collection,
+    String file,
+  ) {
+    AnalysisContext? innermost;
+    for (final context in collection.contexts) {
+      final root = context.contextRoot.root;
+      if (!root.isOrContains(file)) continue;
+      if (innermost == null ||
+          innermost.contextRoot.root.path.length < root.path.length) {
+        innermost = context;
+      }
+    }
+    return innermost ??
+        (throw ArgumentError('the collection has no context over $file'));
+  }
 
   /// The Bazel `short_path` of the file staged at [file], an absolute path:
   /// `lib/a.dart` in the main repository, `../<repo>/lib/a.dart` in another.

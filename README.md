@@ -2301,9 +2301,18 @@ return []`. A rule can call it too, on a target in one of its attributes,
 wherever the rule and the target are. Your `analysis_config` options apply to
 the main repository's files; another repository's get the SDK's defaults.
 
-In the program, `StagedProject(project).shortPathOf(path)` gives a file's Bazel
-`short_path`, to name it in what you write. Use it rather than working out paths
-in the staged project, whose layout may change.
+In the program, `StagedProject(project).ownFiles(collection)` gives the target's
+own files, each with the analysis context to read it in, and `shortPathOf` gives
+a file's Bazel `short_path`, to name it in what you write. Use both rather than
+working out paths in the staged project, whose layout may change.
+
+A target's own files include its generated ones, even those your options
+`exclude:`, since they are part of its code. `dart_analyze` does leave generated
+files out. For a check that should too, pass your program the `short_path` of
+each file in the returned `srcs` that has `is_source` set.
+
+`srcs` may also hold a directory, when a generator outputs one. A rule cannot see
+inside it, but `ownFiles` gives each `.dart` file it holds.
 
 An element read from a summary has a library's declarations and nothing more: no
 doc comment, and no offset into its source.

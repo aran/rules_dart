@@ -1,0 +1,3 @@
+dart/tests/summary_analysis_fixture/directory/lib/generated/greeter.dart: greeter: Greeter from package:summary_analysis_dep/greeting.dart, doc comment: null, name offset: null
+dart/tests/summary_analysis_fixture/directory/lib/generated/nested/count.dart: count: int from dart:core, doc comment: null, name offset: null
+dart/tests/summary_analysis_fixture/directory/lib/written.dart: written: Greeter from package:summary_analysis_dep/greeting.dart, doc comment: null, name offset: null

@@ -1,0 +1,90 @@
+load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//dart:defs.bzl", "dart_library", "dart_package_metadata")
+
+# Sources generated as a directory, as a generator whose outputs only running
+# it names declares them: with a hand-written one, and as a whole package.
+write_file(
+    name = "greeter",
+    out = "generated/greeter.dart",
+    content = [
+        "import 'package:summary_analysis_dep/greeting.dart';",
+        "",
+        "final greeter = Greeter();",
+    ],
+)
+
+write_file(
+    name = "nested",
+    out = "generated/nested/count.dart",
+    content = ["final count = 1;"],
+)
+
+write_file(
+    name = "readme",
+    out = "generated/README.md",
+    content = ["Not Dart."],
+)
+
+copy_to_directory(
+    name = "tree",
+    srcs = [
+        ":greeter",
+        ":nested",
+        ":readme",
+    ],
+    out = "lib/generated",
+    hardlink = "off",
+    root_paths = ["dart/tests/summary_analysis_fixture/directory/generated"],
+)
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "summary_analysis_directory",
+)
+
+dart_library(
+    name = "directory",
+    srcs = [
+        "lib/written.dart",
+        ":tree",
+    ],
+    package = ":pubspec-metadata",
+    visibility = ["//dart/tests/summary_analysis_fixture:__pkg__"],
+    deps = ["//dart/tests/summary_analysis_fixture/dep"],
+)
+
+# A package assembled whole has its pubspec too.
+write_file(
+    name = "pubspec",
+    out = "generated/pubspec.yaml",
+    content = ["name: summary_analysis_package_directory"],
+)
+
+copy_to_directory(
+    name = "package_tree",
+    srcs = [
+        ":greeter",
+        ":nested",
+        ":pubspec",
+    ],
+    out = "package",
+    hardlink = "off",
+    replace_prefixes = {
+        "generated": "lib",
+        "generated/pubspec.yaml": "pubspec.yaml",
+    },
+)
+
+dart_package_metadata(
+    name = "package-pubspec-metadata",
+    package_name = "summary_analysis_package_directory",
+)
+
+dart_library(
+    name = "package_directory",
+    package = ":package-pubspec-metadata",
+    srcs_dir = ":package_tree",
+    visibility = ["//dart/tests/summary_analysis_fixture:__pkg__"],
+    deps = ["//dart/tests/summary_analysis_fixture/dep"],
+)

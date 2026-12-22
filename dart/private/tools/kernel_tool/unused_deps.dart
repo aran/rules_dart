@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'args.dart';
 import 'policy.dart';
+import 'sources.dart';
 import 'uris.dart';
 
 /// The Bazel feature that turns this check off for a target, its package or
@@ -387,4 +388,25 @@ String optionsExcluding(String options, List<String> paths) {
   if (at < 0) return '$options$section$lines\n';
   final end = at + section.length;
   return '${options.substring(0, end)}$lines\n${options.substring(end)}';
+}
+
+/// The lines of an analysis project's `own_files.txt`: the one of
+/// [shortPaths] for each of [paths], the same files' exec paths in the same
+/// order, or for each `.dart` file in one that is a directory, that
+/// [notLoaded] does not name.
+String ownFilesList(
+  List<String> paths,
+  List<String> shortPaths,
+  List<String> notLoaded,
+) {
+  if (paths.length != shortPaths.length) {
+    throw const UsageException('give an `--own-short-path` for each `--own`');
+  }
+  final left = notLoaded.toSet();
+  return [
+    for (final (i, path) in paths.indexed)
+      for (final file in dartFiles([path]))
+        if (!left.contains(file))
+          '${shortPaths[i]}${file.substring(path.length)}\n',
+  ].join();
 }

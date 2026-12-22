@@ -23,33 +23,25 @@ Future<void> main(List<String> args) async {
   final project = StagedProject(values['--project']!.single);
   final lines = <String>[];
   try {
-    for (final context in collection.contexts) {
-      final files =
-          context.contextRoot
-              .analyzedFiles()
-              .where((f) => f.endsWith('.dart'))
-              .toList()
-            ..sort();
-      for (final path in files) {
-        final result = await context.currentSession.getResolvedUnit(path);
-        final name = project.shortPathOf(path)!;
-        if (project.pathOf(name) != path) {
-          throw StateError('$name is not staged at $path');
-        }
-        if (result is! ResolvedUnitResult) {
-          lines.add('$name: not resolved');
-          continue;
-        }
-        for (final variable in result.libraryElement.topLevelVariables) {
-          final type = variable.type;
-          final declaration = type is InterfaceType ? type.element : null;
-          lines.add(
-            '$name: ${variable.name}: '
-            '${type.getDisplayString()} from ${declaration?.library.uri}, '
-            'doc comment: ${declaration?.documentationComment}, '
-            'name offset: ${declaration?.firstFragment.nameOffset}',
-          );
-        }
+    for (final (:context, :path) in project.ownFiles(collection)) {
+      final result = await context.currentSession.getResolvedUnit(path);
+      final name = project.shortPathOf(path)!;
+      if (project.pathOf(name) != path) {
+        throw StateError('$name is not staged at $path');
+      }
+      if (result is! ResolvedUnitResult) {
+        lines.add('$name: not resolved');
+        continue;
+      }
+      for (final variable in result.libraryElement.topLevelVariables) {
+        final type = variable.type;
+        final declaration = type is InterfaceType ? type.element : null;
+        lines.add(
+          '$name: ${variable.name}: '
+          '${type.getDisplayString()} from ${declaration?.library.uri}, '
+          'doc comment: ${declaration?.documentationComment}, '
+          'name offset: ${declaration?.firstFragment.nameOffset}',
+        );
       }
     }
   } finally {

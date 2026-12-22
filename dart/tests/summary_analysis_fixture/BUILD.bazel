@@ -1,6 +1,7 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@fetched_fixtures//summary_analysis:rules.bzl", "rule_resolution")
+load("//dart:defs.bzl", "dart_analysis_config")
 load(":rules.bzl", "no_inputs_test", "refused_without_summaries_test", "resolution")
 
 # An analysis of the kind another module runs, on `summary_analysis_inputs`
@@ -51,6 +52,79 @@ diff_test(
     size = "small",
     file1 = "@fetched_fixtures//summary_analysis:main_app_resolution",
     file2 = "app_resolution.txt",
+)
+
+# The options every `resolution` is staged with.
+dart_analysis_config(
+    name = "analysis_config",
+    options = ["//dart/tests/summary_analysis_fixture/generated:options"],
+)
+
+# A library whose sources are all generated, and excluded by its options, which
+# keep lints off them: they are its own all the same, and resolved.
+resolution(
+    name = "generated_resolution",
+    target = "//dart/tests/summary_analysis_fixture/generated",
+)
+
+diff_test(
+    name = "resolves_generated_sources_test",
+    size = "small",
+    file1 = ":generated_resolution",
+    file2 = "generated_resolution.txt",
+)
+
+# Sources generated as a directory are the files in it: beside a hand-written
+# source, and as the whole package.
+resolution(
+    name = "directory_resolution",
+    target = "//dart/tests/summary_analysis_fixture/directory",
+)
+
+diff_test(
+    name = "resolves_generated_directory_test",
+    size = "small",
+    file1 = ":directory_resolution",
+    file2 = "directory_resolution.txt",
+)
+
+resolution(
+    name = "package_directory_resolution",
+    target = "//dart/tests/summary_analysis_fixture/directory:package_directory",
+)
+
+diff_test(
+    name = "resolves_package_directory_test",
+    size = "small",
+    file1 = ":package_directory_resolution",
+    file2 = "package_directory_resolution.txt",
+)
+
+# A program's own files are those it loads, generated ones as well, whether
+# named each or in a directory.
+resolution(
+    name = "program_resolution",
+    target = "//dart/tests/summary_analysis_fixture/program",
+)
+
+diff_test(
+    name = "leaves_unloaded_file_out_test",
+    size = "small",
+    file1 = ":program_resolution",
+    file2 = "program_resolution.txt",
+)
+
+# So are those of a program of another repository.
+rule_resolution(
+    name = "external_program_resolution",
+    lib = "@fetched_fixtures//summary_analysis/program",
+)
+
+diff_test(
+    name = "leaves_external_unloaded_file_out_test",
+    size = "small",
+    file1 = ":external_program_resolution",
+    file2 = "external_program_resolution.txt",
 )
 
 # A binary whose `main` the library it depends on lists: the file is the

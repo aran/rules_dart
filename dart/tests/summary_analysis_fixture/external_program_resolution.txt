@@ -1,0 +1,2 @@
+../+local_repository+fetched_fixtures/summary_analysis/program/loaded.dart: loaded: int from dart:core, doc comment: null, name offset: null
+../+local_repository+fetched_fixtures/summary_analysis/program/main.dart: program: int from dart:core, doc comment: null, name offset: null

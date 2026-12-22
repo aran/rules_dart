@@ -1,0 +1,47 @@
+load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//dart:defs.bzl", "dart_binary")
+
+# A program sharing a `filegroup` it loads one generated file of. What the
+# other imports is no dependency of the program's, and need not resolve.
+write_file(
+    name = "loaded",
+    out = "loaded.dart",
+    content = ["final loaded = 1;"],
+)
+
+write_file(
+    name = "unloaded",
+    out = "unloaded.dart",
+    content = [
+        "import 'package:not_a_dependency/a.dart';",
+        "",
+        "final unloaded = a;",
+    ],
+)
+
+# The same two in a directory.
+copy_to_directory(
+    name = "directory",
+    srcs = [
+        "loaded.dart",
+        "unloaded.dart",
+    ],
+    hardlink = "off",
+)
+
+filegroup(
+    name = "shared",
+    srcs = [
+        "loaded.dart",
+        "unloaded.dart",
+        ":directory",
+    ],
+)
+
+dart_binary(
+    name = "program",
+    srcs = [":shared"],
+    main = "main.dart",
+    visibility = ["//dart/tests/summary_analysis_fixture:__pkg__"],
+)

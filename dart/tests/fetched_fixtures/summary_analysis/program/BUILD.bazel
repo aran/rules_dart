@@ -1,0 +1,18 @@
+load("@rules_dart//dart:defs.bzl", "dart_binary")
+
+# A program sharing a `filegroup` it loads one file of. What the other imports
+# is no dependency of the program's, and need not resolve.
+filegroup(
+    name = "shared",
+    srcs = [
+        "loaded.dart",
+        "unloaded.dart",
+    ],
+)
+
+dart_binary(
+    name = "program",
+    srcs = [":shared"],
+    main = "main.dart",
+    visibility = ["//visibility:public"],
+)

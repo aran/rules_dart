@@ -262,6 +262,37 @@ def _write_options_excluding_unloaded(ctx, options, report, name, output):
         execution_requirements = PATH_MAPPING,
     )
 
+def _own_file_args(f):
+    return ["--own", f.path, "--own-short-path", f.short_path]
+
+def _list_own_files(ctx, own, report, output):
+    """Writes the `short_path` of each Dart file of `own`, a directory's among them, but those `report`, if any, says the program does not load."""
+    args = ctx.actions.args()
+    args.use_param_file("@%s", use_always = True)
+    args.set_param_file_format("multiline")
+    if report != None:
+        args.add("--report", report)
+    args.add_all(own, map_each = _own_file_args, expand_directories = False)
+    args.add("--output", output)
+    ctx.actions.run(
+        executable = ctx.executable._kernel_tool,
+        arguments = ["own-files", args],
+        # A file is named by its path alone; a directory's files are listed.
+        inputs = ([report] if report != None else []) + [f for f in own if f.is_directory],
+        outputs = [output],
+        mnemonic = "DartAnalysisOwnFiles",
+        exec_group = PORTABLE,
+        progress_message = "Listing the Dart sources of %{label}",
+        execution_requirements = PATH_MAPPING,
+    )
+
+def _own_files_list(ctx, own, unloaded_report):
+    """`own_files.txt`, as `stage_dart_project` takes an extra file: what `StagedProject.ownFiles` reads."""
+    own = sorted(own, key = lambda f: f.short_path)
+    if unloaded_report == None and not [f for f in own if f.is_directory]:
+        return "".join([f.short_path + "\n" for f in own])
+    return lambda output: _list_own_files(ctx, own, unloaded_report, output)
+
 def governing_options(config, own):
     """The options files `config` lists that govern one of the Files `own`: for each, the nearest above it.
 
@@ -303,7 +334,7 @@ def _add_checked_files(args, config, own):
         before_each = "--governing-options",
     )
 
-def stage_config_project(ctx, config, packages, files, own, name, dart_sdk_info, unloaded_report = None):
+def stage_config_project(ctx, config, packages, files, own, name, dart_sdk_info, unloaded_report = None, list_own = False):
     """Stages a project holding every options file `config` lists.
 
     The one place a project is laid out for options to be found in: the
@@ -327,6 +358,9 @@ def stage_config_project(ctx, config, packages, files, own, name, dart_sdk_info,
       unloaded_report: The `unloaded_srcs_report` of an executable: those of
         `own` its program does not load are excluded too, since what they
         import need not resolve here. `None` excludes none.
+      list_own: Whether to write `own_files.txt`, those of `own` its program
+        loads, for a program of another rule set's to read: options may
+        exclude some of them from the project's analyzed files.
 
     Returns:
       The `stage_dart_project` struct.
@@ -364,7 +398,7 @@ def stage_config_project(ctx, config, packages, files, own, name, dart_sdk_info,
             _OPTIONS_BASENAME: options if unloaded_report == None else (
                 lambda output: _write_options_excluding_unloaded(ctx, options, unloaded_report, name, output)
             ),
-        },
+        } | ({"own_files.txt": _own_files_list(ctx, own, unloaded_report)} if list_own else {}),
         name = name,
     )
 
@@ -672,24 +706,29 @@ def _listed_by_dependencies(info, own):
     listed = {f.path: None for f in info.transitive_srcs.to_list()}
     return [path for path in candidates if path in listed]
 
-def _own_files(target, main_repository_only):
+def _own_files(target, main_repository_only, generated):
     """What of `target` an analysis checks, or None for a target with nothing to check.
 
-    A target's own files are its `DefaultInfo` Dart source files — a
-    library's sources, which for a `flutter_library` are its package's `lib/`
-    — plus an executable's entrypoints, which no package can name, less those
-    a library it depends on lists, which that library checks. Generated files
-    are never checked. Which repositories' targets to check is the caller's
-    choice: this serves a target in any repository.
+    A target's own files are its `DefaultInfo` Dart files — a library's
+    sources, which for a `flutter_library` are its package's `lib/`, and with
+    `generated` a directory among them, which holds what a generator names only
+    as it runs or a whole package — plus an
+    executable's entrypoints, which no package can name, less those a library
+    it depends on lists, which that library checks. Which repositories'
+    targets and which of their files to check is the caller's choice.
 
     Args:
       target: The target to check.
       main_repository_only: Whether to leave out files of other repositories
         than the main one, which `dart_analyze` never checks nor fixes.
+      generated: Whether generated files are among the own files: their code
+        is the target's to analyze, but not for `dart_analyze` to lint, fix
+        or format.
 
     Returns:
       `struct(info, entry, own)`: the `DartInfo` closure the analysis stages,
-      the executable's entrypoints, and the own Files by path.
+      the executable's entrypoints, and the own Files, directories of them
+      among them, by path.
     """
 
     # Checked here, not with `required_providers`: that matches only rules that
@@ -708,9 +747,17 @@ def _own_files(target, main_repository_only):
         info = target[DartInfo]
         entry = []
         package_srcs = []
+
+    # Of the directories, those of sources: a web program's output is one too.
+    source_dirs = {f.path: None for f in getattr(info, "srcs", []) if generated and f.is_directory}
+    listed = [
+        f
+        for f in target[DefaultInfo].files.to_list()
+        if f.path in source_dirs or (f.extension == "dart" and not f.is_directory)
+    ]
     own = {}
-    for f in [f for f in target[DefaultInfo].files.to_list() if f.extension == "dart"] + entry + package_srcs:
-        if f.is_source and not (main_repository_only and f.short_path.startswith("../")):
+    for f in listed + entry + package_srcs:
+        if (generated or f.is_source) and not (main_repository_only and f.short_path.startswith("../")):
             own[f.path] = f
     if DartAnalyzableInfo in target:
         theirs = _listed_by_dependencies(info, own)
@@ -721,7 +768,7 @@ def _own_files(target, main_repository_only):
         return None
     return struct(info = info, entry = entry, own = own)
 
-def _summary_inputs(ctx, target, name, selected):
+def _summary_inputs(ctx, target, name, selected, list_own = False):
     analyzer = ctx.attr._summary_analyzer[DartSummaryAnalyzerInfo]
     own = selected.own.values()
     error = _summaries_error(target.label, analyzer, selected.info)
@@ -742,6 +789,7 @@ def _summary_inputs(ctx, target, name, selected):
         name,
         portable_sdk(ctx),
         unloaded_report = unloaded_srcs_report(target),
+        list_own = list_own,
     )
     sdk_summary = summaries.sdk or analyzer.sdk_summary
     return struct(
@@ -778,17 +826,20 @@ def summary_analysis_inputs(ctx, target, name):
     declarations and nothing informative: an element of a dependency has no
     doc comment and no offset into its source.
 
-    The target's own files are chosen as `dart_analyze` chooses them: the
-    `.dart` source files of its `DefaultInfo` and an executable's entrypoints,
-    less a file a library it depends on lists (an executable's `main` inside
-    that library's `lib/`): the analyzer would read that file's library from
-    the library's summary, and the library's own analysis checks it. The
-    program asks `StagedProject`, of `@rules_dart//dart/analysis`, for the
-    `short_path` of each (`shortPathOf`): where the project holds a file is
-    not for a caller to work out. The project's options exclude everything
-    else staged, so the analysis context's analyzed files are the target's
-    own. Options listed by `--@rules_dart//dart:analysis_config` govern the
-    main repository's files; another repository's have the SDK's defaults.
+    The target's own files are the `.dart` files of its `DefaultInfo`,
+    generated ones and those in a directory of its sources among them, and an
+    executable's entrypoints, less a file a
+    library it depends on lists (an executable's `main` inside that library's
+    `lib/`): the analyzer would read that file's library from the library's
+    summary, and the library's own analysis checks it. The program asks
+    `StagedProject`, of `@rules_dart//dart/analysis`, for them
+    (`ownFiles`) and for the `short_path` of each (`shortPathOf`): where the
+    project holds a file is not for a caller to work out. Options listed by
+    `--@rules_dart//dart:analysis_config` govern the main repository's files,
+    and another repository's have the SDK's defaults; a file they `exclude:`
+    is still the target's own. A caller after hand-written files alone, as a
+    linter is, passes its program the `short_path` of each of `srcs` that
+    `is_source`.
 
     Args:
       ctx: The rule's or aspect's context.
@@ -800,27 +851,29 @@ def summary_analysis_inputs(ctx, target, name):
 
     Returns:
       None for a target with nothing of its own to analyze: no `DartInfo` or
-      `DartAnalyzableInfo`, or no own source file (an executable whose one
-      file a library it depends on lists). Otherwise a struct:
+      `DartAnalyzableInfo`, or no own file (an executable whose one file a
+      library it depends on lists). Otherwise a struct:
 
       - `error`: why the analysis cannot run (summaries off, no analyzer
         toolchain for the SDK, a dependency without summaries), naming the
         fix, or None. The other fields are None when it is set, but `srcs`;
         the caller fails with it or skips the target.
       - `project`: the staged project's `src` directory, a tree artifact. The
-        project directory, which `summaryContextCollection` takes, is
-        `project.dirname`; under path mapping, pass it with `map_each` and
-        `expand_directories = False`.
+        project directory, which `summaryContextCollection` and
+        `StagedProject` take, is `project.dirname`; under path mapping, pass
+        it with `map_each` and `expand_directories = False`.
       - `sdk_summary`: the SDK's summary File (with Flutter's `sky_engine`
         reached, the one adding its `dart:ui`).
       - `summaries`: depset of the dependencies' summary Files.
       - `inputs`: depset of everything the analysis reads: the action's inputs.
-      - `srcs`: the target's own Files.
+      - `srcs`: the target's own Files, generated ones included. One may be a
+        directory (`is_directory`), whose files only an action can list: the
+        program finds each `.dart` file in it among `ownFiles`.
     """
-    selected = _own_files(target, main_repository_only = False)
+    selected = _own_files(target, main_repository_only = False, generated = True)
     if selected == None:
         return None
-    return _summary_inputs(ctx, target, name, selected)
+    return _summary_inputs(ctx, target, name, selected, list_own = True)
 
 # What a rule or aspect calling `summary_analysis_inputs` merges into its `attrs`.
 SUMMARY_ANALYSIS_ATTRS = KERNEL_TOOL_ATTR | {
@@ -840,7 +893,7 @@ def _dart_analyze_aspect_impl(target, ctx):
     # authors' to check, and fixes could not be written back to them.
     if target.label.repo_name:
         return []
-    selected = _own_files(target, main_repository_only = True)
+    selected = _own_files(target, main_repository_only = True, generated = False)
     if selected == None:
         return []
     info = selected.info

@@ -80,7 +80,7 @@ def _tree_of(ctx, trees, short_path, extra_proj_files):
         if top in _PROJECT_ENTRIES or top in extra_proj_files:
             fail(("%s: the staged project holds files of repository `%s`, whose name is " +
                   "one the project already uses.") % (ctx.label, top))
-        trees[top] = struct(files = [], replace_prefixes = {}, repositories = {top: True})
+        trees[top] = struct(files = [], replace_prefixes = {}, repositories = {top: True}, pubspecs = [])
     return trees[top]
 
 def _repository(short_path):
@@ -471,7 +471,7 @@ def stage_dart_project(ctx, layout, dart_sdk_info, extra_proj_files = {}, name =
 
     # One tree per top directory of the project: `src` for the main
     # repository, and one per other repository a home package is in.
-    trees = {"src": struct(files = [], replace_prefixes = {}, repositories = {})}
+    trees = {"src": struct(files = [], replace_prefixes = {}, repositories = {}, pubspecs = [])}
     for f in layout.src_files:
         _tree_of(ctx, trees, f.short_path, extra_proj_files).files.append(f)
 
@@ -499,6 +499,10 @@ def stage_dart_project(ctx, layout, dart_sdk_info, extra_proj_files = {}, name =
         tree.replace_prefixes[_repo_relative(stub.short_path).rsplit("/", 1)[0]] = within
         tree.files.append(stub)
 
+        # The stub stands for the package's own pubspec, which a package
+        # given as a directory (`srcs_dir`) may hold.
+        tree.pubspecs.append(within + "/pubspec.yaml" if within else "pubspec.yaml")
+
     inputs = []
     src_tree = None
     for top, tree in trees.items():
@@ -512,6 +516,7 @@ def stage_dart_project(ctx, layout, dart_sdk_info, extra_proj_files = {}, name =
             root_paths = [],
             replace_prefixes = tree.replace_prefixes,
             include_external_repositories = sorted(tree.repositories.keys()),
+            exclude_srcs_patterns = tree.pubspecs,
         )
         inputs.append(staged)
         if top == "src":

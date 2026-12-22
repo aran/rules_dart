@@ -277,8 +277,8 @@ def dart_import_check_action(ctx, kernel_tool, name, srcs, own, deps, indirect_d
         their files the program does not load are no part of it.
 
     Returns:
-      A struct, each field `None` when there is nothing to check (no Dart
-      sources, a target of another repository): `validation`, the result File
+      A struct, each field `None` when there are no Dart sources, and each but
+      `unloaded` for a target of another repository: `validation`, the result File
       to put in `_validation`; `report`, the File the unused-dependency check
       writes what it finds to when the fixer asks (`UNUSED_DEPS_OUTPUT_GROUP`),
       `None` too without that check; and `unloaded`, the File saying which
@@ -289,7 +289,12 @@ def dart_import_check_action(ctx, kernel_tool, name, srcs, own, deps, indirect_d
     for f in generated:
         if f.extension != "dart":
             fail("%s: `generated` takes the Dart files the rule writes; %s is not one" % (ctx.label, f.short_path))
-    if not srcs or ctx.label.repo_name:
+
+    # Another repository's code is its authors' to check, but what its program
+    # loads is a fact its analysis reads.
+    checked = not ctx.label.repo_name
+    unloaded = main != None and bool(grouped)
+    if not srcs or not (checked or unloaded):
         return struct(validation = None, report = None, unloaded = None)
     dep_infos = [dep[DartInfo] for dep in deps if DartInfo in dep]
     packages = depset(
@@ -306,7 +311,7 @@ def dart_import_check_action(ctx, kernel_tool, name, srcs, own, deps, indirect_d
     by_name = {pkg.package_name: pkg for pkg in merge_package_records(packages.to_list())}
     package_config = ctx.actions.declare_file(name + ".import_check_package_config.json")
     ctx.actions.write(package_config, kernel_package_config(by_name.values()))
-    result = ctx.actions.declare_file(name + ".import_check")
+    result = ctx.actions.declare_file(name + ".import_check") if checked else None
 
     args = ctx.actions.args()
     args.use_param_file("@%s", use_always = True)
@@ -317,10 +322,10 @@ def dart_import_check_action(ctx, kernel_tool, name, srcs, own, deps, indirect_d
         args.add("--package-name", pkg.package_name)
         args.add("--package-root", pkg.package_root)
 
-    # Every directory a file is read from, the result's included: a
+    # Every directory a file is read from, the outputs' included: a
     # dependency built in another configuration (a test's `defines`) has its
     # generated files in another output directory.
-    add_kernel_roots(args, "--multi-root", depset(srcs + generated + [result], transitive = [dep_srcs]))
+    add_kernel_roots(args, "--multi-root", depset(srcs + generated + [package_config], transitive = [dep_srcs]))
     args.add_all(srcs, before_each = "--src", expand_directories = False)
     args.add_all(dep_srcs, before_each = "--dep-file", map_each = _path, expand_directories = False)
     args.add_all(packages, before_each = "--available-package", map_each = _package_name, uniquify = True)
@@ -329,7 +334,7 @@ def dart_import_check_action(ctx, kernel_tool, name, srcs, own, deps, indirect_d
     if check_cycle:
         args.add("--check-cycle")
     uses = []
-    check_unused = check_unused and UNUSED_DEPS_FEATURE not in ctx.disabled_features
+    check_unused = check_unused and checked and UNUSED_DEPS_FEATURE not in ctx.disabled_features
     if check_unused:
         _add_unused_deps_args(ctx, args, deps)
     if check_unused or main != None:
@@ -357,7 +362,8 @@ def dart_import_check_action(ctx, kernel_tool, name, srcs, own, deps, indirect_d
             )
     if generator_input:
         args.add("--generator-input")
-    args.add("--output", result)
+    if checked:
+        args.add("--output", result)
 
     # The check names a dependency's file by its path alone, so only a
     # directory, which it lists, is an input: a body edit in a dependency
@@ -366,18 +372,18 @@ def dart_import_check_action(ctx, kernel_tool, name, srcs, own, deps, indirect_d
         srcs + uses + [package_config],
         transitive = [getattr(info, "transitive_src_dirs", depset()) for info in dep_infos],
     )
-    ctx.actions.run(
-        executable = kernel_tool,
-        arguments = ["check", args],
-        inputs = inputs,
-        outputs = [result],
-        mnemonic = "DartImportCheck",
-        exec_group = PORTABLE,
-        progress_message = "Checking Dart imports of %{label}",
-        execution_requirements = PATH_MAPPING,
-    )
+    if checked:
+        ctx.actions.run(
+            executable = kernel_tool,
+            arguments = ["check", args],
+            inputs = inputs,
+            outputs = [result],
+            mnemonic = "DartImportCheck",
+            exec_group = PORTABLE,
+            progress_message = "Checking Dart imports of %{label}",
+            execution_requirements = PATH_MAPPING,
+        )
     report = None
-    unloaded = main != None and bool(grouped)
     if check_unused or unloaded:
         # The same check, writing what it finds instead of failing, for the
         # fixer and for analysis; built only when one of them asks.

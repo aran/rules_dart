@@ -1,0 +1,1 @@
+dart/tests/summary_analysis_fixture/generated/lib/generated.g.dart: greeter: Greeter from package:summary_analysis_dep/greeting.dart, doc comment: null, name offset: null
