@@ -1,11 +1,12 @@
 // `bazel run @rules_dart//dart/format` and `bazel run @rules_dart//dart/fix`:
-// build the `dart_analyze` aspect's changes over target patterns, and write
+// build the `dart_write_back` aspect's changes over target patterns, and write
 // them into the workspace.
 //
 //   bazel run @rules_dart//dart/format -- --config=deep -- //app/... -//app/legacy/...
+//   bazel run @rules_dart//dart/fix -- --code=unnecessary_new //app/...
 //   bazel run @rules_dart//dart/fix -- --dry-run $(bazel query 'kind(dart_library, //app/...)')
 //
-// The arguments after `--dry-run` are `bazel build`'s (`apply_args.dart`).
+// The arguments after `--dry-run` and `--code` are `bazel build`'s (`apply_args.dart`).
 // The changes are what the aspect computes under `bazel test`: the format
 // check fails on the very file this writes from. They come from a `bazel
 // build` this tool runs, with the aspect and the one output group, and are
@@ -21,7 +22,8 @@ import 'changes.dart';
 
 const _usage =
     'usage: bazel run @rules_dart//dart/<format|fix> -- [--dry-run] '
-    '<bazel build arguments>';
+    '<bazel build arguments>\n'
+    '`fix` also takes --code=<code1,code2,...>, to fix those diagnostics alone';
 
 /// Names this tool in its messages: `dart format`, `dart fix`.
 var _name = 'apply_changes';

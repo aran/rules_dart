@@ -1,7 +1,8 @@
 // The command line of `bazel run @rules_dart//dart/format`,
 // `@rules_dart//dart/fix` and `@rules_dart//dart/unused_deps`.
 //
-// After the tool's own `--dry-run`, the arguments are those of `bazel build`:
+// After the tool's own `--dry-run`, and `dart fix`'s `--code`, the arguments
+// are those of `bazel build`:
 // flags and target patterns, with `--` before patterns that start with `-`.
 // They are passed to the tool's build as given, after the flags it sets
 // itself, so `--config=deep //:x` formats exactly what `bazel build
@@ -37,6 +38,7 @@ class ApplyArgs {
     required this.aspect,
     required this.group,
     required this.dryRun,
+    required this.codes,
     required this.bazelArgs,
   });
 
@@ -51,6 +53,10 @@ class ApplyArgs {
   final String group;
   final bool dryRun;
 
+  /// The diagnostic codes `fix` is limited to, sorted, in lower case as the
+  /// analyzer compares them; empty for every fix the options enable.
+  final List<String> codes;
+
   /// The caller's `bazel build` arguments, in order.
   final List<String> bazelArgs;
 
@@ -58,6 +64,7 @@ class ApplyArgs {
   List<String> buildArgs(String events) => [
     'build',
     if (aspect case final aspect?) '--aspects=$aspect',
+    if (codes.isNotEmpty) '--aspects_parameters=fix_codes=${codes.join(',')}',
     // Without a `+`, that group alone, not the targets' default outputs.
     '--output_groups=$group',
     // Nor their validations: an import check has no say in a file's format,
@@ -71,7 +78,7 @@ class ApplyArgs {
 /// Parses [args]: the binary's own options first, then the caller's.
 ///
 /// Throws [UsageException] when an option is missing, the caller names
-/// nothing, or the caller passes a flag in [reservedFlags].
+/// nothing, gives `--code` no code, or passes a flag in [reservedFlags].
 ApplyArgs parseArgs(List<String> args) {
   final internal = <String, String>{};
   var i = 0;
@@ -86,9 +93,12 @@ ApplyArgs parseArgs(List<String> args) {
   final command = internal['--command=']!;
 
   var dryRun = false;
+  final codes = <String>{};
   final bazelArgs = <String>[];
   var patternsOnly = false;
-  for (final arg in args.skip(i)) {
+  final caller = args.skip(i).iterator;
+  while (caller.moveNext()) {
+    final arg = caller.current;
     if (patternsOnly) {
       bazelArgs.add(arg);
       continue;
@@ -97,6 +107,26 @@ ApplyArgs parseArgs(List<String> args) {
       patternsOnly = true;
     } else if (arg == '--dry-run') {
       dryRun = true;
+      continue;
+    } else if (command == 'fix' &&
+        (arg == '--code' || arg.startsWith('--code='))) {
+      // As `dart fix` reads it: `--code=a,b`, `--code a`, repeated or not.
+      final value = arg != '--code'
+          ? arg.substring('--code='.length)
+          : caller.moveNext()
+          ? caller.current
+          : '';
+      final named = value.toLowerCase().split(',');
+      // An option or a pattern here is `--code` with its value left out, and
+      // a character no code has would reach Bazel as something else.
+      final bad = named.where((c) => !_code.hasMatch(c)).firstOrNull;
+      if (bad != null) {
+        throw UsageException(
+          '--code takes diagnostic codes, separated by commas; got "$value"',
+          command,
+        );
+      }
+      codes.addAll(named);
       continue;
     } else if (_reserved(arg) case final name?) {
       throw UsageException(
@@ -114,9 +144,13 @@ ApplyArgs parseArgs(List<String> args) {
     aspect: internal['--aspect='],
     group: internal['--output-group=']!,
     dryRun: dryRun,
+    codes: codes.toList()..sort(),
     bazelArgs: bazelArgs,
   );
 }
+
+/// A diagnostic code's name, in lower case.
+final _code = RegExp(r'^[a-z][a-z0-9_]*$');
 
 /// The reserved flag [arg] sets, in any of Bazel's spellings.
 String? _reserved(String arg) {

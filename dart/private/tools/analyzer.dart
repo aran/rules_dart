@@ -31,8 +31,8 @@ abstract interface class Analyzer {
   Future<Analysis> analyze(String dart, String project);
 
   /// Fixes the project at [root] in place with the SDK of [dart], as
-  /// `dart fix --apply <root>` does.
-  Future<Output> fix(String dart, String root);
+  /// `dart fix --apply <root>` does, with a `--code` for each of [codes].
+  Future<Output> fix(String dart, String root, {List<String> codes = const []});
 }
 
 /// What an action reports, and its exit code.

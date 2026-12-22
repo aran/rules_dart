@@ -5,9 +5,10 @@ load("//dart/private:apply_changes.bzl", "apply_changes_binary")
 #   bazel run @rules_dart//dart/fix -- //app/...
 #   bazel run @rules_dart//dart/fix -- --dry-run //app:lib
 #   bazel run @rules_dart//dart/fix -- --config=deep -- //app/... -//app/gen/...
-# After `--dry-run`, the arguments are `bazel build`'s.
+#   bazel run @rules_dart//dart/fix -- --code=unnecessary_new //app/...
+# After `--dry-run` and `--code`, the arguments are `bazel build`'s.
 apply_changes_binary(
     name = "fix",
     command = "fix",
-    output_group = "dart_fix_changes",
+    output_group = "dart_write_back_dart_fix_changes",
 )

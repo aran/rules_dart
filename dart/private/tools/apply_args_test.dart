@@ -59,6 +59,61 @@ void main() {
     expect(args.bazelArgs, ['--config=deep', '//:x']);
   });
 
+  group('--code of fix', () {
+    ApplyArgs fix(List<String> caller) => parseArgs([
+      '--command=fix',
+      '--aspect=//:a.bzl%dart_write_back',
+      '--output-group=dart_fix_changes',
+      ...caller,
+    ]);
+
+    test("is read in each of dart fix's forms, and reaches the aspect", () {
+      for (final caller in [
+        ['--code=b_code,A_code', '//:x'],
+        ['--code', 'b_code', '//:x', '--code=a_code'],
+        ['--code=a_code', '--dry-run', '--code', 'a_code,b_code', '//:x'],
+      ]) {
+        final args = fix(caller);
+        expect(args.codes, ['a_code', 'b_code'], reason: '$caller');
+        expect(args.bazelArgs, ['//:x'], reason: '$caller');
+        expect(
+          args.buildArgs('/e'),
+          contains('--aspects_parameters=fix_codes=a_code,b_code'),
+        );
+      }
+    });
+
+    test('left out, limits nothing', () {
+      expect(
+        fix(['//:x']).buildArgs('/e'),
+        isNot(contains(startsWith('--aspects_parameters'))),
+      );
+    });
+
+    test('without a code is a usage error', () {
+      for (final (caller, value) in [
+        (['--code=', '//:x'], ''),
+        (['--code=a,,b', '//:x'], 'a,,b'),
+        (['--code', '//:x'], '//:x'),
+        (['//:x', '--code'], ''),
+      ]) {
+        expect(
+          () => fix(caller),
+          _usage(
+            '--code takes diagnostic codes, separated by commas; got "$value"',
+            'fix',
+          ),
+          reason: '$caller',
+        );
+      }
+    });
+
+    test('is a pattern after `--`, and no option of format', () {
+      expect(fix(['--', '--code=a']).bazelArgs, ['--', '--code=a']);
+      expect(_parse(['--code=a', '//:x']).bazelArgs, ['--code=a', '//:x']);
+    });
+  });
+
   test('after `--`, everything is a pattern, as for bazel build', () {
     final args = _parse([
       '--config=deep',

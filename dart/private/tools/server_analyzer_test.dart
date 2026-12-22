@@ -359,6 +359,58 @@ void main(List<String> args) {
     }
   });
 
+  test(
+    'fixes the codes it is given alone, as `dart fix --code` does',
+    () async {
+      final server = analyzer();
+      // `omit_local_variable_types` is not enabled, and `prefer_single_quotes`
+      // is; the last request shows the codes of one do not outlive it.
+      const source = 'String a() {\n  String s = "x";\n  return s;\n}\n';
+      const untyped = 'String a() {\n  var s = "x";\n  return s;\n}\n';
+      for (final (codes, want) in [
+        (['omit_local_variable_types'], untyped),
+        (
+          ['omit_local_variable_types', 'prefer_single_quotes'],
+          untyped.replaceAll('"', "'"),
+        ),
+        (<String>[], source.replaceAll('"', "'")),
+      ]) {
+        final files = {
+          'analysis_options.yaml':
+              'linter:\n  rules:\n    - prefer_single_quotes\n',
+          'lib/a.dart': source,
+        };
+        for (final analyzer in <Analyzer>[
+          server,
+          DartCli(cache: '${scratch.path}/cli${++fresh}'),
+        ]) {
+          final root = project('codes', files);
+          expect((await analyzer.fix(dart, root, codes: codes)).exitCode, 0);
+          expect(File('$root/src/lib/a.dart').readAsStringSync(), want);
+        }
+      }
+    },
+  );
+
+  test('refuses a code the analyzer does not have', () async {
+    final files = {'lib/a.dart': 'int a = 1;\n'};
+    for (final analyzer in <Analyzer>[
+      analyzer(),
+      DartCli(cache: '${scratch.path}/cli${++fresh}'),
+    ]) {
+      final result = await analyzer.fix(
+        dart,
+        project('unknown', files),
+        codes: ['no_such_code'],
+      );
+      expect(result.exitCode, 3);
+      expect(
+        result.stdout,
+        contains("The diagnostic 'no_such_code' is not defined"),
+      );
+    }
+  });
+
   test('removes the caches of workers that are gone, and only those', () async {
     final gone = await Process.start(dart, ['--version']);
     await gone.exitCode;

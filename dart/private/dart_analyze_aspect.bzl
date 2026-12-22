@@ -49,8 +49,8 @@ The format check is two actions. The first runs the formatter and records
 what it would change, with the new content, in a changes file
 (`changes.dart`), the `dart_format_changes` output group; the second fails when
 that file proposes anything, and its stamp is the `dart_format` group. `bazel
-run @rules_dart//dart/format` builds `dart_format_changes` over target patterns
-and writes it into the workspace, so the check and the rewrite are one
+run @rules_dart//dart/format` builds the same changes over target patterns
+and writes them into the workspace, so the check and the rewrite are one
 computation and cannot disagree.
 
 Analysis is two actions the same way. The first writes what the analyzer found
@@ -63,7 +63,7 @@ does, and its stamp is the `dart_analyze` group.
 
 The analyzer's staged project also feeds a `dart fix` action whose changes
 file is the `dart_fix_changes` group, built only when asked for; `bazel run
-@rules_dart//dart/fix` writes it, so a fix and the analysis it answers can
+@rules_dart//dart/fix` writes the same changes, so a fix and the analysis it answers can
 never see different projects.
 
 `dart_analysis_test` applies this aspect to targets a wildcard cannot reach.
@@ -970,8 +970,13 @@ def _dart_analyze_aspect_impl(target, ctx):
         output = eligible,
         content = "".join(["src/%s\t%s\n" % (p, p) for p in own_paths]),
     )
-    fix_changes = ctx.actions.declare_file(name + ".fix.json")
-    scratch = ctx.actions.declare_directory(name + ".scratch")
+
+    # Named for the codes, since one build can also ask for every fix, through
+    # a rule that applies `dart_analyze`.
+    codes = [code for code in getattr(ctx.attr, "fix_codes", "").split(",") if code]
+    fix_name = name + ("." + str(hash(",".join(codes))) if codes else "")
+    fix_changes = ctx.actions.declare_file(fix_name + ".fix.json")
+    scratch = ctx.actions.declare_directory(fix_name + ".scratch")
     fix_analyzer = _analyzer(ctx)
     fix_args = fix_analyzer.request
     fix_args.add("--dart", dart_sdk_info.dart)
@@ -980,6 +985,7 @@ def _dart_analyze_aspect_impl(target, ctx):
     fix_args.add("--changes", fix_changes)
     fix_args.add("--label", _label(ctx))
     fix_args.add("--eligible", eligible)
+    fix_args.add_all(codes, before_each = "--code")
     ctx.actions.run(
         executable = ctx.executable._fix_tool,
         arguments = [fix_analyzer.startup, fix_args],
@@ -994,45 +1000,76 @@ def _dart_analyze_aspect_impl(target, ctx):
         execution_requirements = fix_analyzer.execution_requirements,
     )
 
-    return [OutputGroupInfo(dart_fix_changes = depset([fix_changes]), **groups)]
+    groups["dart_fix_changes"] = depset([fix_changes])
+    if hasattr(ctx.attr, "fix_codes"):
+        # `dart_write_back`: groups no other aspect makes, by which its tool
+        # tells its changes from those `dart_analyze` makes in the same build.
+        groups = {
+            "dart_write_back_" + group: files
+            for group, files in groups.items()
+            if group.endswith("_changes")
+        }
+    return [OutputGroupInfo(**groups)]
+
+_ANALYZE_ATTRS = SUMMARY_ANALYSIS_ATTRS | {
+    "_analysis_host": attr.label(
+        default = "//dart/private/tools:analysis_host.dart",
+        allow_single_file = True,
+    ),
+    "_analysis_worker": attr.label(
+        default = "//dart:analysis_worker",
+    ),
+    "_analyze_tool": attr.label(
+        default = "//dart/private/tools:analyze_runner",
+        executable = True,
+        cfg = config.exec(PORTABLE),
+    ),
+    "_analysis_check_tool": attr.label(
+        default = "//dart/private/tools:analysis_check",
+        executable = True,
+        cfg = config.exec(PORTABLE),
+    ),
+    "_fix_tool": attr.label(
+        default = "//dart/private/tools:fix_runner",
+        executable = True,
+        cfg = config.exec(PORTABLE),
+    ),
+    "_format_tool": attr.label(
+        default = "//dart/private/tools:format_runner",
+        executable = True,
+        cfg = config.exec(PORTABLE),
+    ),
+    "_format_check_tool": attr.label(
+        default = "//dart/private/tools:format_check",
+        executable = True,
+        cfg = config.exec(PORTABLE),
+    ),
+}
 
 dart_analyze = aspect(
     implementation = _dart_analyze_aspect_impl,
-    attrs = SUMMARY_ANALYSIS_ATTRS | {
-        "_analysis_host": attr.label(
-            default = "//dart/private/tools:analysis_host.dart",
-            allow_single_file = True,
-        ),
-        "_analysis_worker": attr.label(
-            default = "//dart:analysis_worker",
-        ),
-        "_analyze_tool": attr.label(
-            default = "//dart/private/tools:analyze_runner",
-            executable = True,
-            cfg = config.exec(PORTABLE),
-        ),
-        "_analysis_check_tool": attr.label(
-            default = "//dart/private/tools:analysis_check",
-            executable = True,
-            cfg = config.exec(PORTABLE),
-        ),
-        "_fix_tool": attr.label(
-            default = "//dart/private/tools:fix_runner",
-            executable = True,
-            cfg = config.exec(PORTABLE),
-        ),
-        "_format_tool": attr.label(
-            default = "//dart/private/tools:format_runner",
-            executable = True,
-            cfg = config.exec(PORTABLE),
-        ),
-        "_format_check_tool": attr.label(
-            default = "//dart/private/tools:format_check",
-            executable = True,
-            cfg = config.exec(PORTABLE),
+    attrs = _ANALYZE_ATTRS,
+    toolchains = COPY_TO_DIRECTORY_TOOLCHAINS,
+    exec_groups = PORTABLE_EXEC_GROUPS,
+    doc = "Runs `dart analyze` and `dart format` on a Dart target's own files, and computes their fixes; see `@rules_dart//dart:analyze.bzl`.",
+)
+
+# What `@rules_dart//dart/format` and `@rules_dart//dart/fix` build:
+# `dart_analyze`'s changes, its fixes limited to the diagnostic codes
+# `--aspects_parameters=fix_codes=` names. A parameter and not a build setting,
+# which would put every target in a new configuration for each set of codes. An
+# aspect of its own because Bazel gives a rule no aspect with a free-form
+# parameter, and rules apply `dart_analyze`; and because it refuses an aspect
+# named twice, as `dart_analyze` would be where a `.bazelrc` names it for every
+# build.
+dart_write_back = aspect(
+    implementation = _dart_analyze_aspect_impl,
+    attrs = _ANALYZE_ATTRS | {
+        "fix_codes": attr.string(
+            doc = "The codes to fix, comma-separated; empty for every fix the options enable.",
         ),
     },
     toolchains = COPY_TO_DIRECTORY_TOOLCHAINS,
     exec_groups = PORTABLE_EXEC_GROUPS,
-    doc = "Runs `dart analyze` and `dart format` on a Dart target's own files, and computes their fixes; see `@rules_dart//dart:analyze.bzl`.",
+    doc = "`dart_analyze`'s changes for `@rules_dart//dart/format` and `@rules_dart//dart/fix`, which apply it on their command lines.",
 )

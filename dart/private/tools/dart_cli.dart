@@ -60,9 +60,13 @@ class DartCli implements Analyzer {
   // `dart fix` has no `--cache`: its server caches under the home directory,
   // so the home is the cache.
   @override
-  Future<Output> fix(String dart, String root) => _run(
+  Future<Output> fix(
+    String dart,
+    String root, {
+    List<String> codes = const [],
+  }) => _run(
     dart,
-    ['fix', '--apply', root],
+    ['fix', '--apply', for (final code in codes) '--code=$code', root],
     environment: {
       Platform.isWindows ? 'LOCALAPPDATA' : 'HOME': _cache.absolute.path,
     },

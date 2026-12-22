@@ -576,7 +576,7 @@ relative to the workspace root.
 | `dart analyze` (`--fatal-infos`) | `bazel test //<dir>/...`, once the `dart_analyze` aspect lines are in `.bazelrc`. Every diagnostic fails it, infos included. `bazel build` does not analyze. See [Static analysis and formatting](#static-analysis-and-formatting). |
 | `dart analyze --format=json` | `bazel build //<dir>/... --aspects=@rules_dart//dart:analyze.bzl%dart_analyze --output_groups=dart_analyze_sarif` writes each target's findings as SARIF, and `bazel run @rules_dart//dart/analysis:sarif_to_json -- <report>` prints one as `dart analyze` would. See [The analysis report](#the-analysis-report). |
 | `dart format` | The same `bazel test` checks formatting, as the `dart_format` output group. To rewrite files, run `bazel run @rules_dart//dart/format -- //<dir>/...`. It takes the same flags and target patterns as `bazel build`. |
-| `dart fix --dry-run` / `--apply` | `bazel run @rules_dart//dart/fix -- --dry-run //<dir>/...` / `bazel run @rules_dart//dart/fix -- //<dir>/...`. See [Formatting and fixing](#formatting-and-fixing). |
+| `dart fix --dry-run` / `--apply` | `bazel run @rules_dart//dart/fix -- --dry-run //<dir>/...` / `bazel run @rules_dart//dart/fix -- //<dir>/...`. `--code` works as in `dart fix`. See [Formatting and fixing](#formatting-and-fixing). |
 | `dart test` | `bazel test //<dir>:<name>`, or `//<dir>/...`. Its flags are in the next table. |
 | `dart run build_runner build` / `watch` | None. Don't run `build_runner`. The build generates the code itself, under `bazel-bin` at the source file's path. See [Code generation](#code-generation). |
 | `dart run bin/app.dart` | `bazel run //<dir>:app`, a `dart_binary`. |
@@ -1971,10 +1971,15 @@ bazel run @rules_dart//dart/format -- //...                 # every target of th
 bazel run @rules_dart//dart/format -- -- //app/... -//app/gen/...
 bazel run @rules_dart//dart/format -- --config=deep //:slow_test
 bazel run @rules_dart//dart/fix -- --dry-run //app:lib      # print the fixes as a diff
+bazel run @rules_dart//dart/fix -- --code=unnecessary_new //app/...
 bazel run @rules_dart//dart/fix -- $(bazel query 'kind(dart_library, //app/...)')
 ```
 
-After an optional `--dry-run`, the arguments are those of `bazel build`: its
+`--code` limits `fix` to the diagnostics you name, as `dart fix --code` does.
+Separate several with commas, or repeat the flag. A lint named there is fixed
+even where your options don't enable it.
+
+Apart from `--dry-run` and `--code`, the arguments are those of `bazel build`: its
 flags and its target patterns, relative to the directory you run from. Put `--`
 before patterns that start with `-`, as `bazel build -- //app/... -//app/gen/...`
 needs. Each tool runs `bazel build` with those arguments and the `dart_analyze`

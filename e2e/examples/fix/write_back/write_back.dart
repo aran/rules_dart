@@ -1,7 +1,8 @@
 // Property: `bazel run @rules_dart//dart/fix` and `@rules_dart//dart/format`
 // write into the workspace exactly what the `dart_analyze` aspect computed for
 // the targets they are given: every target of one run, each file as its own
-// target's check would have it, with `--dry-run` nothing, and a target a tag
+// target's check would have it, with `--dry-run` nothing, with `--code` only
+// the fixes of the codes named, and a target a tag
 // filter leaves out only with the flags that build it. And
 // `@rules_dart//dart/unused_deps` removes from a BUILD file each written label
 // that stands only for unused deps, at the call that wrote it, changes nothing
@@ -100,6 +101,48 @@ void main() {
       failures.add('fix --dry-run printed no diff:\n${dry.stdout}');
     }
     expectFiles('after fix --dry-run', originals);
+
+    // One of the file's two fixes. The pattern also builds `:fixes`, a rule that
+    // applies `dart_analyze` to the same library and asks for both, and the
+    // config applies it to every target.
+    const model = 'fix/dirty/lib/model.dart';
+    run('fix', [
+      '--code=annotate_overrides',
+      '--config=analyzed',
+      '--',
+      '//fix/dirty/...',
+    ]);
+    expectFiles('after fix --code', {
+      ...originals,
+      model: originals[model]!.replaceFirst(
+        '  String describe()',
+        '  @override\n  String describe()',
+      ),
+    });
+    file(model).writeAsStringSync(originals[model]!);
+
+    // A lint `analysis_options.yaml` does not enable.
+    const main = 'fix/dirty_bin/main.dart';
+    run('fix', ['--code', 'prefer_double_quotes', '//fix/dirty_bin:bin']);
+    expectFiles('after fix --code of a lint not enabled', {
+      ...originals,
+      main: originals[main]!
+          .replaceFirst(
+            "'package:fix_bin_dep/dep.dart'",
+            '"package:fix_bin_dep/dep.dart"',
+          )
+          .replaceFirst("'running \$label'", '"running \$label"'),
+    });
+    file(main).writeAsStringSync(originals[main]!);
+
+    final unknown = run('fix', [
+      '--code=no_such_code',
+      '//fix/dirty:lib',
+    ], fails: true);
+    if (!'${unknown.stderr}'.contains("'no_such_code' is not defined")) {
+      failures.add('fix --code of an unknown code:\n${unknown.stderr}');
+    }
+    expectFiles('after fix --code of an unknown code', originals);
 
     // As `bazel build //fix/deep:lib` builds nothing, so the run writes nothing,
     // and says why.
@@ -239,7 +282,7 @@ void main() {
     run('unused_deps', unusedTargets);
     run('fix', ['//fix/dirty:lib', '//fix/dirty_bin:bin']);
     run('format', ['//fix/short_style:lib']);
-    run('format', ['--config=deep', '//fix/deep:lib']);
+    run('format', ['--config=deep', '--config=analyzed', '//fix/deep:lib']);
     expectFiles('after fix and format', {
       for (final MapEntry(key: path, value: golden) in _expected.entries)
         path: file(golden).readAsStringSync(),

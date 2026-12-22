@@ -1,6 +1,6 @@
 """`bazel run @rules_dart//dart/format` and `@rules_dart//dart/fix`.
 
-Each builds one of the `dart_analyze` aspect's changes groups over the target
+Each builds one of the `dart_write_back` aspect's groups over the target
 patterns it is given, and writes the result into the workspace
 (`tools/apply_changes.dart`). The aspect is named by its canonical label, so
 the nested build finds it whatever name the user's module gives rules_dart.
@@ -10,7 +10,7 @@ load("//dart/private:dart_binary.bzl", "dart_binary")
 
 visibility("//dart/...")
 
-_ASPECT = "%s%%dart_analyze" % Label("//dart:analyze.bzl")
+_ASPECT = "%s%%dart_write_back" % Label("//dart/private:dart_analyze_aspect.bzl")
 
 def apply_changes_binary(name, command, output_group):
     """Declares the runnable that writes `output_group`'s changes.

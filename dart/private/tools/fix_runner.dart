@@ -36,6 +36,7 @@ Future<Result> _fix(List<String> args, Analyzers analyzers) async {
   String? changes;
   String? label;
   String? eligible;
+  final codes = <String>[];
   for (var i = 0; i < args.length; i++) {
     switch (args[i]) {
       case '--host':
@@ -52,6 +53,8 @@ Future<Result> _fix(List<String> args, Analyzers analyzers) async {
         label = args[++i];
       case '--eligible':
         eligible = args[++i];
+      case '--code':
+        codes.add(args[++i]);
       default:
         throw _Usage('unknown argument ${args[i]}');
     }
@@ -77,7 +80,7 @@ Future<Result> _fix(List<String> args, Analyzers analyzers) async {
   final result = await analyzers(
     host: host,
     cache: '$changes.cache',
-  ).fix(dart, scratch);
+  ).fix(dart, scratch, codes: codes);
   // Bazel echoes any action output, and this action runs whenever fixes are
   // asked for: its progress chatter is printed only when it fails. What it
   // changed is in the changes file.

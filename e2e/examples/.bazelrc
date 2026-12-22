@@ -48,6 +48,9 @@ common --repo_env=GIT_ATTR_SOURCE=
 build --build_tag_filters=-deep
 build:deep --build_tag_filters=
 
+# fix/write_back: a workspace that analyzes in every build, not only in tests.
+build:analyzed --aspects=@rules_dart//dart:analyze.bzl%dart_analyze
+
 # Builds tools without the target configuration's Starlark flags, as a
 # downstream workspace may: the flags rules_dart's tools need are
 # `scope = "universal"`.

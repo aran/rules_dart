@@ -56,21 +56,24 @@ class ServerAnalyzer implements Analyzer {
   );
 
   @override
-  Future<Output> fix(String dart, String root) =>
-      _serve(dart, 'fix', (server) async {
-        final overlaid = <String>{};
-        String? refusal;
-        try {
-          refusal = await _applyFixes(server, root, overlaid);
-        } finally {
-          await _dropOverlays(server, overlaid);
-        }
-        return (
-          exitCode: refusal == null ? 0 : 3,
-          stdout: refusal == null ? '' : 'Unable to compute fixes: $refusal\n',
-          stderr: server.log.toString(),
-        );
-      }, exitedAgain: (message) => (exitCode: 4, stdout: '', stderr: message));
+  Future<Output> fix(
+    String dart,
+    String root, {
+    List<String> codes = const [],
+  }) => _serve(dart, 'fix', (server) async {
+    final overlaid = <String>{};
+    String? refusal;
+    try {
+      refusal = await _applyFixes(server, root, codes, overlaid);
+    } finally {
+      await _dropOverlays(server, overlaid);
+    }
+    return (
+      exitCode: refusal == null ? 0 : 3,
+      stdout: refusal == null ? '' : 'Unable to compute fixes: $refusal\n',
+      stderr: server.log.toString(),
+    );
+  }, exitedAgain: (message) => (exitCode: 4, stdout: '', stderr: message));
 
   /// Stops the server, if one runs.
   Future<void> close() async {
@@ -238,12 +241,14 @@ Future<void> _dropOverlays(AnalysisServer server, Set<String> files) async {
   });
 }
 
-/// Fixes the project at [root] in place as `dart fix --apply` does, adding
-/// the files it gives the server as overlays to [overlaid]. Returns the
+/// Fixes the project at [root] in place as `dart fix --apply` does, for
+/// [codes] alone (their lints enabled or not) unless it is empty, adding the
+/// files it gives the server as overlays to [overlaid]. Returns the
 /// server's reason when it computes no fixes, else null.
 Future<String?> _applyFixes(
   AnalysisServer server,
   String root,
+  List<String> codes,
   Set<String> overlaid,
 ) async {
   final contents = <String, String>{};
@@ -255,6 +260,7 @@ Future<String?> _applyFixes(
       'included': [canonical(root)],
       'inTestMode': false,
       'updatePubspec': updatePubspec,
+      if (codes.isNotEmpty) 'codes': codes,
     });
     final edits = (result['edits'] as List).cast<Map<String, Object?>>();
     final overlays = <String, Object?>{};

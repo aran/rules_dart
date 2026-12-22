@@ -9,5 +9,5 @@ load("//dart/private:apply_changes.bzl", "apply_changes_binary")
 apply_changes_binary(
     name = "format",
     command = "format",
-    output_group = "dart_format_changes",
+    output_group = "dart_write_back_dart_format_changes",
 )
