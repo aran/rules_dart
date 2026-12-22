@@ -31,10 +31,13 @@ def _get_web_compilation_mode_flags(ctx, compile_mode):
     bazel_mode = ctx.var["COMPILATION_MODE"]
 
     if compile_mode == "js":
+        # dart2js keeps the first `-O` it is given and ignores the rest, so a
+        # target's own level replaces the mode's rather than following it.
+        own_level = any([flag.startswith("-O") for flag in ctx.attr.dart_compile_flags])
         if bazel_mode == "dbg":
-            return ["--enable-asserts", "-O0"]
+            return ["--enable-asserts"] + ([] if own_level else ["-O0"])
         elif bazel_mode == "opt":
-            return ["-O2"]
+            return [] if own_level else ["-O2"]
         else:
             return []
     else:
@@ -212,7 +215,7 @@ def _web_binary_attrs(compiler):
             cfg = web_platform_transition,
         ),
         "dart_compile_flags": attr.string_list(
-            doc = "Extra flags passed to `dart compile` after compilation-mode defaults. Flags appear last so they can override defaults (e.g., `-O4` for dart2js).",
+            doc = "Extra flags passed to `dart compile`, after those of the compilation mode. For dart2js, an optimization level here (`-O4`, say) replaces the mode's.",
         ),
         "defines": attr.string_list(
             doc = "Dart environment declarations (`key=value`). Each entry becomes a `-Dkey=value` flag.",

@@ -63,3 +63,25 @@ def _web_output_is_served_dir_test_impl(ctx):
     return analysistest.end(env)
 
 web_output_is_served_dir_test = analysistest.make(_web_output_is_served_dir_test_impl)
+
+def _web_optimization_level_test_impl(ctx):
+    env = analysistest.begin(ctx)
+
+    # dart2js keeps the first level it is given, so there must be only one.
+    argv = _find_action(env, "DartCompileWeb").argv
+    asserts.equals(env, [ctx.attr.level], [arg for arg in argv if arg.startswith("-O")])
+    return analysistest.end(env)
+
+_LEVEL_ATTRS = {"level": attr.string(mandatory = True)}
+
+web_level_opt_test = analysistest.make(
+    _web_optimization_level_test_impl,
+    attrs = _LEVEL_ATTRS,
+    config_settings = {"//command_line_option:compilation_mode": "opt"},
+)
+
+web_level_dbg_test = analysistest.make(
+    _web_optimization_level_test_impl,
+    attrs = _LEVEL_ATTRS,
+    config_settings = {"//command_line_option:compilation_mode": "dbg"},
+)
