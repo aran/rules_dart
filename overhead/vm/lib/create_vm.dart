@@ -292,17 +292,19 @@ const windowsStartupProgress = r'C:\startup_progress.txt';
 /// it records the step in [windowsStartupProgress], and a step that throws or
 /// whose last native command exits non-zero (other than 3010 and 1641, which
 /// ask for a reboot) writes `STARTUP_FAILED: <step>` to [windowsStartupMarker]
-/// and ends the script.
+/// and to the serial port, which can be read without SSH, and ends the script.
 const windowsStep = r'''
 function Step([string]$what, [scriptblock]$body) {
     Set-Content -Path 'C:\startup_progress.txt' -Value "$(Get-Date -Format o) $what"
     $global:LASTEXITCODE = 0
     try { & $body } catch {
         Set-Content -Path 'C:\startup_complete.txt' -Value "STARTUP_FAILED: $what`: $_"
+        Write-Host "STARTUP_FAILED: $what`: $_"
         exit 1
     }
     if ($LASTEXITCODE -notin 0, 1641, 3010) {
         Set-Content -Path 'C:\startup_complete.txt' -Value "STARTUP_FAILED: $what (exit $LASTEXITCODE)"
+        Write-Host "STARTUP_FAILED: $what (exit $LASTEXITCODE)"
         exit 1
     }
 }
@@ -318,9 +320,15 @@ googet -noconfirm=true install google-compute-engine-ssh
 ${vm.specialize}
 ''';
 
-/// Git for Windows and bazelisk, which the Windows startup script downloads
-/// from their GitHub releases and checks against these digests. Bump them
-/// with the multitool tools (docs/CHORES.md).
+/// OpenSSH for Windows, Git for Windows and bazelisk, which the Windows
+/// startup script downloads from their GitHub releases and checks against
+/// these digests. Bump them with the multitool tools (docs/CHORES.md).
+const windowsOpenSsh = (
+  url:
+      'https://github.com/PowerShell/Win32-OpenSSH/releases/download/'
+      '10.4.0.0p1-Preview/OpenSSH-Win64.zip',
+  sha256: 'b67ff8becd203502190ec42ac7787c24c2cd3325ed7700485fe7a1c83d2a7957',
+);
 const windowsGitInstaller = (
   url:
       'https://github.com/git-for-windows/git/releases/download/'
@@ -340,8 +348,8 @@ const windowsBazelisk = (
 /// random (`choco install git` spun 43 minutes of CPU and installed nothing,
 /// twice in a dozen VMs). Each tool is downloaded from its publisher with
 /// curl, which gives up on a stalled transfer and retries, and is checked:
-/// Git and bazelisk against pinned digests, Microsoft's installers, whose
-/// URLs always serve the current release, by their Authenticode signature.
+/// OpenSSH, Git and bazelisk against pinned digests, Microsoft's installers,
+/// whose URLs always serve the current release, by their Authenticode signature.
 /// Each installer has a time limit, so a hang ends as `STARTUP_FAILED`
 /// naming the step rather than as a VM that never becomes ready.
 String windowsStartupScript(WindowsVm vm) {
@@ -388,6 +396,24 @@ Step "long paths" {
 }
 
 New-Item -ItemType Directory -Force -Path C:\\vm_setup, C:\\bazelisk | Out-Null
+
+# The sysprep script's OpenSSH, Google's package, is from 2022 and has no
+# post-quantum key exchange, so a client that accepts nothing else cannot
+# connect. Newer files under the same service, configuration and firewall rule.
+Step "update OpenSSH" {
+    \$ssh = "C:\\Program Files\\OpenSSH"
+    # A file only the newer release has.
+    if (-not (Test-Path "\$ssh\\sshd-session.exe")) {
+        Get-Checked '${windowsOpenSsh.url}' C:\\vm_setup\\openssh.zip '${windowsOpenSsh.sha256}'
+        Expand-Archive C:\\vm_setup\\openssh.zip C:\\vm_setup\\openssh -Force
+        Stop-Service sshd -Force
+        # Moved aside, not overwritten: Windows lets a file another process
+        # has loaded be renamed only.
+        Get-ChildItem \$ssh -File | Rename-Item -NewName { "\$(\$_.Name).old" }
+        Copy-Item C:\\vm_setup\\openssh\\OpenSSH-Win64\\* \$ssh -Recurse -Force
+        Start-Service sshd
+    }
+}
 
 # Git without its Unix tools on PATH (PathOption=Cmd): their link.exe and
 # find.exe shadow MSVC's and Windows', and break Bazel's C++ actions. Its

@@ -91,6 +91,7 @@ void main() {
     // Dart's interpolation leaves no `$name` of its own behind.
     expect(script, isNot(contains(r'${')));
     expect(script, isNot(contains('choco')));
+    expect(script, contains(windowsOpenSsh.sha256));
     expect(script, contains(windowsGitInstaller.sha256));
     expect(script, contains(windowsBazelisk.sha256));
   });
