@@ -1,8 +1,7 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@fetched_fixtures//summary_analysis:rules.bzl", "rule_resolution")
 load("//dart:defs.bzl", "dart_analysis_config")
-load(":rules.bzl", "no_inputs_test", "refused_without_summaries_test", "resolution")
+load(":rules.bzl", "no_inputs_test", "refused_without_summaries_test", "resolution", "rule_resolution")
 
 # An analysis of the kind another module runs, on `summary_analysis_inputs`
 # and a program built on `@rules_dart//dart:analyzer`: `app`'s own file,
@@ -22,9 +21,8 @@ diff_test(
     file2 = "app_resolution.txt",
 )
 
-# A rule (of another repository, as a module's own rule would be) analyzing a
-# library of another repository: its sources are staged in the project, and
-# resolve against its dependency's summary.
+# A rule analyzing a library of another repository: its sources are staged in
+# the project, and resolve against its dependency's summary.
 rule_resolution(
     name = "external_app_resolution",
     lib = "@fetched_fixtures//summary_analysis/app",
@@ -37,8 +35,8 @@ diff_test(
     file2 = "external_app_resolution.txt",
 )
 
-# The same rule instantiated in that repository, on its own library: the
-# label of the rule's target is in another repository too.
+# A rule that repository defines, as a module's own rule would be, on its own
+# library: the label of the rule's target is in another repository too.
 diff_test(
     name = "external_rule_resolves_its_library_test",
     size = "small",

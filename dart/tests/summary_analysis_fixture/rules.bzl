@@ -15,6 +15,9 @@ load(
     "summary_analysis_inputs",
 )
 
+_CONFIG = str(Label("//dart:analysis_config"))
+_SUMMARIES = str(Label("//dart:analysis_summaries"))
+
 ResolvedInfo = provider(
     doc = "What `resolve_aspect` made of one target.",
     fields = {
@@ -27,12 +30,13 @@ ResolvedInfo = provider(
 def _project_dir(src):
     return src.dirname
 
-def _resolve_aspect_impl(target, ctx):
+def _resolve(ctx, target):
+    """Resolves `target`'s own files; returns the `ResolvedInfo`."""
     inputs = summary_analysis_inputs(ctx, target, ctx.label.name + ".resolve")
     if inputs == None:
-        return [ResolvedInfo(applies = False, error = None, own = None)]
+        return ResolvedInfo(applies = False, error = None, own = None)
     if inputs.error != None:
-        return [ResolvedInfo(applies = True, error = inputs.error, own = None)]
+        return ResolvedInfo(applies = True, error = inputs.error, own = None)
     out = ctx.actions.declare_file(ctx.label.name + ".resolved.txt")
     args = ctx.actions.args()
     args.add_all([inputs.project], before_each = "--project", map_each = _project_dir, expand_directories = False)
@@ -48,24 +52,63 @@ def _resolve_aspect_impl(target, ctx):
         exec_group = PORTABLE,
         progress_message = "Resolving the Dart sources of %{label} against summaries",
     )
-    return [ResolvedInfo(applies = True, error = None, own = out)]
+    return ResolvedInfo(applies = True, error = None, own = out)
+
+def _resolve_aspect_impl(target, ctx):
+    return [_resolve(ctx, target)]
+
+_RESOLVE_ATTRS = SUMMARY_ANALYSIS_ATTRS | {
+    "_resolve": attr.label(
+        default = "//dart/tests/summary_analysis_fixture/tool:resolve",
+        executable = True,
+        cfg = config.exec(PORTABLE),
+    ),
+}
 
 resolve_aspect = aspect(
     implementation = _resolve_aspect_impl,
     attr_aspects = ["deps"],
-    attrs = SUMMARY_ANALYSIS_ATTRS | {
-        "_resolve": attr.label(
-            default = "//dart/tests/summary_analysis_fixture/tool:resolve",
-            executable = True,
-            cfg = config.exec(PORTABLE),
-        ),
-    },
+    attrs = _RESOLVE_ATTRS,
     exec_groups = PORTABLE_EXEC_GROUPS,
     toolchains = COPY_TO_DIRECTORY_TOOLCHAINS,
 )
 
-_CONFIG = str(Label("//dart:analysis_config"))
-_SUMMARIES = str(Label("//dart:analysis_summaries"))
+def rule_resolution_impl(ctx):
+    """Resolves the own files of `lib`, for a rule here and one `@fetched_fixtures` defines.
+
+    Args:
+      ctx: The context of a rule with `SUMMARY_ANALYSIS_ATTRS`, `lib` and `_resolve`.
+
+    Returns:
+      The resolutions, as `DefaultInfo`.
+    """
+    info = _resolve(ctx, ctx.attr.lib)
+    if info.own == None:
+        fail("%s: %s" % (ctx.label, info.error or "no summary analysis inputs for %s" % ctx.attr.lib.label))
+    return [DefaultInfo(files = depset([info.own]))]
+
+def _summaries_on_impl(_settings, _attr):
+    return {_SUMMARIES: True}
+
+# Builds a `rule_resolution`, and so its `lib`, with analysis against summaries,
+# whatever the command line says.
+summaries_on = transition(
+    implementation = _summaries_on_impl,
+    inputs = [],
+    outputs = [_SUMMARIES],
+)
+
+# The resolutions of `lib`'s own files, by a rule rather than an aspect. A
+# package of this module cannot load the rule `@fetched_fixtures` defines: that
+# repository is a development dependency, and a consumer's
+# `bazel query @rules_dart//...` loads every package.
+rule_resolution = rule(
+    implementation = rule_resolution_impl,
+    cfg = summaries_on,
+    attrs = _RESOLVE_ATTRS | {"lib": attr.label(mandatory = True)},
+    exec_groups = PORTABLE_EXEC_GROUPS,
+    toolchains = COPY_TO_DIRECTORY_TOOLCHAINS,
+)
 
 def _analysis_transition_impl(_settings, attr):
     return {
