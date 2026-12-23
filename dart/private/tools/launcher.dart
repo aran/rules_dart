@@ -10,6 +10,10 @@
 //   arguments          its leading arguments, each a string or
 //                      `{"rlocation": <runfiles path>, "prefix": <string>}`,
 //                      the file's path after the optional prefix
+//   program            for a `dart_binary`, the compiled program the
+//                      executable, a Dart VM, runs: an entry like those of
+//                      `arguments`, which are then the VM's options. The
+//                      user's `--vm_option=`s join them (`splitVmOptions`)
 //   environment        variables to add to the caller's
 //   working_directory  `invocation` to start in the directory `bazel run`
 //                      was invoked from; otherwise the launcher's own
@@ -49,10 +53,23 @@ Future<void> main(List<String> args) async {
     if (cwd != null && cwd.isNotEmpty) workingDirectory = cwd;
   }
   final executable = r.rlocation(config['executable'] as String);
+  final program = config['program'];
+  final VmArguments split;
+  try {
+    // Only a `dart_binary`: `@rules_dart//dart` takes the VM's options itself.
+    split = program == null
+        ? (vm: const [], program: args)
+        : splitVmOptions(args);
+  } on FormatException catch (e) {
+    stderr.writeln('launcher: ${e.message}');
+    exit(64);
+  }
   final arguments = [
     for (final argument in config['arguments'] as List<dynamic>)
       resolve(argument),
-    ...args,
+    ...split.vm,
+    if (program != null) resolve(program),
+    ...split.program,
   ];
   final environment = {
     ...r.environment,

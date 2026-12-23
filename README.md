@@ -561,6 +561,29 @@ refusal's error message tells you to run it.
 > to put the Bazel-managed binaries, the pinned `dart` among them, on your `PATH`
 > for IDE and shell use.
 
+### Debugging and VM options
+
+`bazel run //<dir>:app -- <args>` passes its arguments to the program. To give
+the Dart VM an option of its own, wrap it in `--vm_option=`. This runs the
+program with the debugger and profiler on, and prints the address of DevTools:
+
+```shell
+bazel run //greeter:app -- --vm_option=--observe
+```
+
+With `--observe`, the program waits when it ends, so that you can still inspect
+it. Resume it in DevTools, or press Ctrl-C.
+
+The binary needs `compile_mode = "kernel"`. An `aot-snapshot` takes the options
+of its own smaller runtime, such as `--old_gen_heap_size=4096`, but has no
+debugger. An `exe`, the default, takes none: it is the program itself, so
+`--vm_option=` reaches it as an ordinary argument. On Windows arm64 there is no
+debugger in any mode, as the Dart SDK there lacks a file it needs.
+
+Options every run should have go in the target's `vm_options`. The command line's
+come after them, so they win. Arguments from a `--` on are always the program's.
+An option takes its value with `=`, as in `--vm_option=--observe=8181`.
+
 ### Command map
 
 Dart's documentation, and the tools and coding agents that follow it, assume a
@@ -580,6 +603,7 @@ relative to the workspace root.
 | `dart test` | `bazel test //<dir>:<name>`, or `//<dir>/...`. Its flags are in the next table. |
 | `dart run build_runner build` / `watch` | None. Don't run `build_runner`. The build generates the code itself, under `bazel-bin` at the source file's path. See [Code generation](#code-generation). |
 | `dart run bin/app.dart` | `bazel run //<dir>:app`, a `dart_binary`. |
+| `dart run --observe bin/app.dart` | `bazel run //<dir>:app -- --vm_option=--observe`, with `compile_mode = "kernel"`. See [Debugging and VM options](#debugging-and-vm-options). |
 | `dart compile exe` / `aot-snapshot` / `kernel` | `dart_binary(compile_mode = ...)`. The default is `exe`. |
 | `dart compile js` / `wasm` | `dart_js_binary` / `dart_wasm_binary`. See [Web compilation](#web-compilation). |
 | `dart doc` | None. |

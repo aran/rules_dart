@@ -1,0 +1,73 @@
+load("//dart:defs.bzl", "dart_binary", "dart_test")
+load("//dart/tests:vm_options_test.bzl", "vm_options_refused_test")
+load("//dart/tests/sdk_files:sdk_files_test.bzl", "vm_service_runfiles_test")
+
+dart_binary(
+    name = "kernel",
+    compile_mode = "kernel",
+    main = "program.dart",
+    vm_options = ["--old_gen_heap_size=512"],
+)
+
+dart_binary(
+    name = "aot",
+    compile_mode = "aot-snapshot",
+    main = "program.dart",
+    vm_options = ["--old_gen_heap_size=512"],
+)
+
+dart_test(
+    name = "vm_options_test",
+    size = "small",
+    args = [
+        "$(rlocationpath :kernel)",
+        "$(rlocationpath :aot)",
+        "$(rlocationpath //dart)",
+    ],
+    data = [
+        ":aot",
+        ":kernel",
+        "//dart",
+    ],
+    main = "vm_options_test.dart",
+    deps = [
+        "//dart/runfiles",
+        "@ext_pub_deps//:test",
+    ],
+)
+
+# `vm_options_test` cannot show this: its `//dart` is the whole SDK.
+vm_service_runfiles_test(
+    name = "vm_service_runfiles_test",
+    size = "small",
+    target_under_test = ":kernel",
+)
+
+dart_binary(
+    name = "exe",
+    main = "program.dart",
+    tags = ["manual"],
+    vm_options = ["--old_gen_heap_size=512"],
+)
+
+vm_options_refused_test(
+    name = "exe_refused_test",
+    size = "small",
+    message = "Use `compile_mode = \"kernel\"`",
+    target_under_test = ":exe",
+)
+
+dart_binary(
+    name = "no_option",
+    compile_mode = "kernel",
+    main = "program.dart",
+    tags = ["manual"],
+    vm_options = ["observe"],
+)
+
+vm_options_refused_test(
+    name = "no_option_refused_test",
+    size = "small",
+    message = "`observe` in `vm_options` is not an option",
+    target_under_test = ":no_option",
+)

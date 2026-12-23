@@ -194,7 +194,7 @@ def _dart_test_impl(ctx):
             # The VM that runs the kernel, and no more of the SDK: a test that
             # runs SDK commands itself takes `@rules_dart//dart` in `data`.
             transitive = [
-                dart_sdk_info.files.coverage if coverage else dart_sdk_info.files.run,
+                dart_sdk_info.files.vm_service if coverage else dart_sdk_info.files.run,
                 program_files,
             ],
         ),

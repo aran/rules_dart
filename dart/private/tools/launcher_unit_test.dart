@@ -10,6 +10,47 @@ import 'windows_job.dart';
 /// The pure parts of the `dart_binary` launcher, in process: `launcher_test`
 /// runs the real launcher for what a process shows.
 void main() {
+  group('splitVmOptions', () {
+    test('takes the VM options out, wherever they are, in order', () {
+      final split = splitVmOptions([
+        'serve',
+        '--vm_option=--observe=0',
+        '--port=1',
+        '--vm_option=-DA=x=y',
+      ]);
+      expect(split.vm, ['--observe=0', '-DA=x=y']);
+      expect(split.program, ['serve', '--port=1']);
+    });
+
+    test('leaves the program everything from `--` on', () {
+      final split = splitVmOptions([
+        '--vm_option=--observe',
+        '--',
+        '--vm_option=--observe',
+        '--',
+      ]);
+      expect(split.vm, ['--observe']);
+      expect(split.program, ['--', '--vm_option=--observe', '--']);
+    });
+
+    test('leaves the program what only resembles the flag', () {
+      const args = ['--vm_option', '--vm_options=--observe', '-vm_option=-x'];
+      final split = splitVmOptions(args);
+      expect(split.vm, isEmpty);
+      expect(split.program, args);
+    });
+
+    test('refuses what the VM would run as the program', () {
+      for (final value in ['', 'observe', '-', '--']) {
+        expect(
+          () => splitVmOptions(['--vm_option=$value']),
+          throwsFormatException,
+          reason: value,
+        );
+      }
+    });
+  });
+
   group('SignalRelay', () {
     test('passes SIGTERM and SIGHUP on', () async {
       final relay = SignalRelay(windows: false, stdinIsTerminal: true);

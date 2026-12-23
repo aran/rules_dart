@@ -207,10 +207,10 @@ void main(List<String> args) {
   });
 
   test(
-    'coverage runs a kernel with the VM service on',
+    'vm_service runs a kernel with the VM service on',
     () async {
       final info = File('${work.path}/vm_service.json');
-      await run(tool('coverage', 'dart'), [
+      await run(tool('vm_service', 'dart'), [
         '--enable-vm-service=0',
         '--no-dds',
         '--write-service-info=${info.uri}',

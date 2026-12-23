@@ -233,10 +233,20 @@ def _stage_libraries(ctx, assets):
 def _launcher(ctx, sdk, compile_mode, output):
     """The executable that runs a snapshot or kernel `output` in its VM.
 
+    `vm_options` go to that VM, before the user's own (`--vm_option=`).
+
     Returns None where `output` is itself the executable (`exe`), and where
     this build has no VM for the target: a cross toolchain's SDK runs on the
     host, so a cross-compiled snapshot is run with the target's runtime there.
     """
+    vm_options = getattr(ctx.attr, "vm_options", [])
+    for option in vm_options:
+        if len(option) < 2 or not option.startswith("-") or option == "--":
+            fail("%s: `%s` in `vm_options` is not an option of the Dart VM, which would take it for the program to run. Give each option as one entry, such as `--observe`." % (ctx.label, option))
+    if vm_options and compile_mode == "exe":
+        fail(("%s: `vm_options` cannot be used with `compile_mode = \"exe\"`: that output runs itself, " +
+              "and takes no options for its VM. Use `compile_mode = \"kernel\"`, whose VM also has the " +
+              "debugger, or `\"aot-snapshot\"`.") % ctx.label)
     if compile_mode == "exe" or not hasattr(ctx.attr, "_launcher") or sdk.target_os:
         return None
     dart = runfiles_path(sdk.dart, ctx.workspace_name)
@@ -259,14 +269,16 @@ def _launcher(ctx, sdk, compile_mode, output):
         output = config,
         content = json.encode({
             "executable": vm,
-            "arguments": flags + [{"rlocation": runfiles_path(output, ctx.workspace_name)}],
+            "arguments": flags + vm_options,
+            "program": {"rlocation": runfiles_path(output, ctx.workspace_name)},
         }),
     )
     return struct(
         executable = launcher.executable,
+        # `vm_service`, as an option of any one run may turn the service on.
         runfiles = ctx.runfiles(
             files = [output, config, packages],
-            transitive_files = sdk.files.aot_run if compile_mode == "aot-snapshot" else sdk.files.run,
+            transitive_files = sdk.files.aot_run if compile_mode == "aot-snapshot" else sdk.files.vm_service,
         ).merge(launcher.runfiles),
     )
 
@@ -304,6 +316,12 @@ _LAUNCHER_ATTR = {
         default = "//dart/private/tools:launcher",
         executable = True,
         cfg = "target",
+    ),
+    "vm_options": attr.string_list(
+        doc = """Options for the Dart VM that runs the program, one an entry, such as `--old_gen_heap_size=4096`. For one \
+run, give them on the command line instead: `bazel run //:app -- --vm_option=--observe`. Those come after \
+these. The VM is the launcher's, so `compile_mode` must be `kernel` or `aot-snapshot`, and a cross-compiled output, \
+which has no launcher, is run without them. Only the `kernel` mode's VM has the debugger's options.""",
     ),
 } | EMPTY_PACKAGE_CONFIG_ATTR
 
