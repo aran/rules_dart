@@ -42,6 +42,8 @@ def _host_platform_test_impl(ctx):
         asserts.equals(env, None, host_platform(struct(name = name, arch = arch)), "%s %s" % (name, arch))
     return unittest.end(env)
 
+_LINUX = struct(name = "linux", arch = "amd64", environ = {"PATH": "/opt/tools"})
+
 _RISCV = struct(name = "Linux", arch = "riscv64", environ = {})
 
 def _unsupported_host_test_impl(ctx):
@@ -94,6 +96,7 @@ def _reader_attempt(project_dart, project_exists, project_compiles, release_comp
 
     rctx = struct(
         attr = struct(project_dart = project_dart, project_sdk = "mine", dart = "release"),
+        os = _LINUX,
         path = path,
         execute = execute,
     )
@@ -136,12 +139,41 @@ def _reader_says_why_it_needs_the_release_test_impl(ctx):
     rctx_events = []
     rctx = struct(
         attr = struct(project_dart = None, project_sdk = "", dart = "release"),
+        os = _LINUX,
         path = lambda label: struct(exists = True, label = label),
         execute = lambda args, **_kwargs: struct(return_code = 0, stdout = "", stderr = ""),
     )
     asserts.equals(env, None, compile_reader(rctx, "reader", rctx_events.append).error)
     asserts.equals(env, [], rctx_events)
     return unittest.end(env)
+
+def _compile_path(name, environ):
+    """The PATH `compile_reader` compiles with on a machine, None for Bazel's own."""
+    environments = []
+
+    def execute(_args, environment, **_kwargs):
+        environments.append(environment)
+        return struct(return_code = 0, stdout = "", stderr = "")
+
+    rctx = struct(
+        attr = struct(project_dart = None, project_sdk = "", dart = "release"),
+        os = struct(name = name, environ = environ),
+        path = lambda label: struct(exists = True, label = label),
+        execute = execute,
+    )
+    compile_reader(rctx, "reader", lambda _note: None)
+    return environments[0].get("PATH")
+
+def _reader_compiles_with_the_system_directories_on_path_test_impl(ctx):
+    env = unittest.begin(ctx)
+
+    # `dart compile exe` runs `chmod`. The user's own directories come first.
+    asserts.equals(env, "/opt/tools:/usr/bin:/bin", _compile_path("linux", {"PATH": "/opt/tools"}))
+    asserts.equals(env, "/usr/bin:/bin", _compile_path("mac os x", {}))
+    asserts.equals(env, None, _compile_path("windows 11", {"PATH": "C:\\tools"}))
+    return unittest.end(env)
+
+_reader_path_test = unittest.make(_reader_compiles_with_the_system_directories_on_path_test_impl)
 
 _reader_project_sdk_test = unittest.make(_reader_compiles_with_the_project_sdk_test_impl)
 
@@ -161,4 +193,4 @@ _file_uri_test = unittest.make(_file_uri_test_impl)
 _host_platform_test = unittest.make(_host_platform_test_impl)
 
 def reader_unit_test_suite(name):
-    small_unittest_suite(name, _file_uri_test, _host_platform_test, _unsupported_host_test, _reader_repositories_test, _reader_project_sdk_test, _reader_release_test)
+    small_unittest_suite(name, _file_uri_test, _host_platform_test, _unsupported_host_test, _reader_repositories_test, _reader_project_sdk_test, _reader_release_test, _reader_path_test)
