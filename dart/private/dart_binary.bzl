@@ -208,6 +208,9 @@ def _dart_binary_impl(ctx):
         own.analyzable,
         OutputGroupInfo(
             debug_info = depset([debug_info] if debug_info != None else []),
+            # What the launcher runs, for a rule that wraps this one and puts
+            # its own executable beside the configuration (`<name>.launcher.json`).
+            launcher_config = depset([launcher.config] if launcher != None else []),
             **_import_checks(ctx, own)
         ),
     ] + recorded_uses_info
@@ -275,6 +278,7 @@ def _launcher(ctx, sdk, compile_mode, output):
     )
     return struct(
         executable = launcher.executable,
+        config = config,
         # `vm_service`, as an option of any one run may turn the service on.
         runfiles = ctx.runfiles(
             files = [output, config, packages],

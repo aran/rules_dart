@@ -218,16 +218,20 @@ def _dart_test_impl(ctx):
             dependency_attributes = ["deps"],
             extensions = ["dart"],
         ),
-        OutputGroupInfo(**import_check_output_groups(
-            ctx,
-            ctx.executable._kernel_tool,
-            [ctx.file.main] + ctx.files.srcs,
-            own.record,
-            ctx.attr.deps,
-            main = ctx.file.main,
-            # The bootstrap imports `package:test`, which `deps` must list.
-            generated = [main],
-        )),
+        OutputGroupInfo(
+            # As `dart_binary`'s: the configuration, for a wrapping rule.
+            launcher_config = depset([config_file]),
+            **import_check_output_groups(
+                ctx,
+                ctx.executable._kernel_tool,
+                [ctx.file.main] + ctx.files.srcs,
+                own.record,
+                ctx.attr.deps,
+                main = ctx.file.main,
+                # The bootstrap imports `package:test`, which `deps` must list.
+                generated = [main],
+            )
+        ),
     ]
 
 def _short_path(f):

@@ -1,5 +1,6 @@
 load("//dart:defs.bzl", "dart_binary", "dart_test")
 load("//dart/tests:compile_package_search_test.bzl", "compile_package_search_test")
+load("//dart/tests:launcher_config_test.bzl", "launcher_config_test")
 
 # The same program in every way rules_dart can package it. `launched_test`
 # starts each as an executable, the way `bazel run` or a `data` consumer would.
@@ -13,6 +14,24 @@ load("//dart/tests:compile_package_search_test.bzl", "compile_package_search_tes
         "exe",
         "kernel",
         "aot-snapshot",
+    ]
+]
+
+# A rule that wraps one of these with its own executable reads the launcher's
+# configuration from the `launcher_config` output group. A native executable
+# has none.
+[
+    launcher_config_test(
+        name = "launcher_config_%s_test" % name,
+        size = "small",
+        launched = name != "bin_exe",
+        target_under_test = ":" + name,
+    )
+    for name in [
+        "bin_exe",
+        "bin_kernel",
+        "bin_aot_snapshot",
+        "child_test",
     ]
 ]
 
