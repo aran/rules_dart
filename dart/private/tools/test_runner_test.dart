@@ -447,6 +447,17 @@ void main(List<String> args) {
       expect('${result.stdout}', contains('All tests passed'));
     });
 
+    // The status is the test's own 0, which says nothing of the cases.
+    test('a test that ends the VM with exit(0) fails', () async {
+      final loaded = File('${tmp.path}/loaded')..createSync();
+      final result = await runAsBazelRun(
+        args[1],
+        environment: {'RUNNER_FIXTURE_EXIT_IF_LOADED': loaded.path},
+      );
+      expect(result.exitCode, 1, reason: '${result.stdout}');
+      expect('${result.stderr}', contains('before its run had finished'));
+    });
+
     test('a test whose code assets resolve beside its kernel', () async {
       expectRan(await runAsBazelRun(args[2]));
     });

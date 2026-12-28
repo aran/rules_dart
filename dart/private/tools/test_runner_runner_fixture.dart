@@ -5,9 +5,9 @@ import 'package:test/test.dart';
 /// What `test_runner_test` runs through its launcher as a test under
 /// `package:test`'s runner. Run on its own, it passes.
 ///
-/// With `RUNNER_FIXTURE_EXIT_IF_LOADED=<file>`, the second load of the suite
-/// (the file exists by then) ends the VM with `exit(0)` before declaring a
-/// test, from the test's own isolate.
+/// With `RUNNER_FIXTURE_EXIT_IF_LOADED=<file>`, a load of the suite once the
+/// file exists ends the VM with `exit(0)` before declaring a test, from the
+/// test's own isolate. The first load makes the file.
 ///
 /// With `RUNNER_FIXTURE_SERVE=1`, the one test holds a port, prints
 /// `<pid> <port>` and waits for the VM to be ended

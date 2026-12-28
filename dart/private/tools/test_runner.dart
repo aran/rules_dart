@@ -767,6 +767,15 @@ Future<int> _runUnderRunner({
     return 1;
   }
 
+  // `exit(0)` in a test ends the runner's VM too, whatever had failed by then.
+  if ((code == 0 || code == _noTestsRan) && !_runFinished(File(report))) {
+    stderr.writeln(
+      'dart_test: $testPath ended the Dart VM before its run had finished, as '
+      'a call to exit() does, so which cases pass is not known.',
+    );
+    code = 1;
+  }
+
   // A filter or a run's tags that select nothing here, or a shard that drew
   // no cases, is not a failure: `bazel test //... --test_filter=x` has to pass
   // every target the filter does not touch. The target's own tags selecting
@@ -850,6 +859,18 @@ Future<int> _runUnderRunner({
   }
   return code;
 }
+
+/// Whether the runner's JSON [report] has the event it writes last.
+bool _runFinished(File report) =>
+    report.existsSync() &&
+    report.readAsLinesSync().reversed.any((line) {
+      try {
+        final event = jsonDecode(line);
+        return event is Map && event['type'] == 'done';
+      } on FormatException {
+        return false; // A line the VM ended in the middle of.
+      }
+    });
 
 /// Says on stderr that this run's tags select no case of [testPath], and which
 /// tags it uses, so that a run across many targets passes those whose cases
