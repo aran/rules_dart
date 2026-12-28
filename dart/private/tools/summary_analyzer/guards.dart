@@ -18,7 +18,6 @@ import 'package:analyzer/dart/element/type.dart';
 import 'package:analyzer/instrumentation/noop_service.dart';
 import 'package:analyzer/instrumentation/plugin_data.dart';
 import 'package:analyzer/instrumentation/service.dart';
-import 'package:analyzer/utilities/extensions/uri.dart';
 import 'package:path/path.dart' as p;
 
 import 'report.dart';
@@ -78,7 +77,6 @@ Future<List<String>> summaryLosses(
     if (result is! LibraryElementResult) continue;
     final library = result.element;
     refusals.addAll(lostClassModifierErrors(library));
-    refusals.addAll(lostRelativeImports(context, path, library));
     refusals.addAll(
       await falseCommentReferences(session, library, diagnostics),
     );
@@ -288,54 +286,6 @@ bool _isBase(InterfaceElement e) => switch (e) {
 bool _isFinal(InterfaceElement e) => e is ClassElement && e.isFinal;
 
 bool _isSealed(InterfaceElement e) => e is ClassElement && e.isSealed;
-
-// --- prefer_relative_imports -------------------------------------------------
-//
-// The rule fires on a `package:` import of the importing library's own
-// package from inside its `lib/` when the imported file is under the
-// package's root. A library from a summary has no file, only its URI, so
-// the rule never fires for one: a package split across targets loses it.
-
-/// The `prefer_relative_imports` diagnostics the linter drops in [library],
-/// defined at [path].
-List<String> lostRelativeImports(
-  AnalysisContext context,
-  String path,
-  LibraryElement library,
-) {
-  final options = context.getAnalysisOptionsForFile(
-    context.currentSession.resourceProvider.getFile(path),
-  );
-  if (!options.lintRules.any((r) => r.name == 'prefer_relative_imports')) {
-    return const [];
-  }
-  final package = context.contextRoot.workspace.findPackageFor(path);
-  if (package == null) return const [];
-  final libDir = p.join(package.root.path, 'lib');
-  if (!p.isWithin(libDir, path)) return const [];
-  final lost = <String>[];
-  for (final fragment in library.fragments) {
-    for (final import in fragment.libraryImports) {
-      final imported = import.importedLibrary;
-      final uri = import.uri;
-      if (imported == null || uri is! DirectiveUriWithRelativeUri) continue;
-      final relative = uri.relativeUri;
-      if (!relative.isScheme('package') ||
-          !relative.isSamePackageAs(library.uri) ||
-          !fromSummary(imported)) {
-        continue;
-      }
-      final line = fragment.lineInfo.getLocation(import.importKeywordOffset);
-      lost.add(
-        '${fragment.source.fullName}:${line.lineNumber}:${line.columnNumber}: '
-        "the linter does not report `prefer_relative_imports` for '$relative', "
-        'a library of the same package in another target, which it reads from '
-        'a summary (Dart SDK bug: the rule needs the file\'s path).',
-      );
-    }
-  }
-  return lost;
-}
 
 // --- comment_references ------------------------------------------------------
 //

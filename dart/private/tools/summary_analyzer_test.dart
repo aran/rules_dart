@@ -452,35 +452,44 @@ int use(Holder h) => h.value != null ? h.value + 1 : 0;
     );
   });
 
-  test('refuses a package split across targets under '
-      'prefer_relative_imports', () async {
+  test('reports prefer_relative_imports in a package split across '
+      'targets', () async {
     final impl = await summarize(
       project(
         'impl',
-        {'sp/lib/impl.dart': 'int one() => 1;\n'},
+        {
+          'sp/lib/impl.dart': 'int one() => 1;\n',
+          'sp/lib/other.dart': 'int two() => 2;\n',
+          'sp/lib/relative.dart': 'int three() => 3;\n',
+        },
         packages: ['sp'],
       ),
     );
-    const options = 'linter:\n  rules:\n    - prefer_relative_imports\n';
     final user = project(
       'user',
       {
         'sp/lib/user.dart': '''
 import 'package:sp/impl.dart';
+// ignore: prefer_relative_imports
+import 'package:sp/other.dart';
 
-int two() => one() + 1;
+import 'relative.dart';
+
+int six() => one() + two() + three();
 ''',
       },
       packages: ['sp'],
-      options: options,
+      options: 'linter:\n  rules:\n    - prefer_relative_imports\n',
     );
     final result = await analyze(user, [impl]);
-    expect(result.exitCode, isNot(0));
+    expect(result.exitCode, 1, reason: result.output);
     expect(
       result.output,
       allOf(
         contains('prefer_relative_imports'),
-        contains('${p.join('sp', 'lib', 'user.dart')}:1:1'),
+        contains('${p.join('sp', 'lib', 'user.dart')}:1:8'),
+        contains('1 issue found.'),
+        isNot(contains(flag)),
       ),
     );
   });

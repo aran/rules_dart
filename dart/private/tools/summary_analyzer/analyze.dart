@@ -15,6 +15,7 @@ import 'package:analyzer/src/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/src/dart/analysis/byte_store.dart';
 import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
 import 'package:analyzer/src/generated/engine.dart';
+import 'package:analyzer/src/lint/registry.dart';
 import 'package:analyzer/src/manifest/manifest_validator.dart';
 import 'package:analyzer/src/pubspec/pubspec_validator.dart';
 import 'package:analyzer/src/summary/package_bundle_reader.dart';
@@ -30,6 +31,7 @@ import 'doc_imports.dart';
 import 'guards.dart';
 import 'library_plugins.dart';
 import 'plugins.dart';
+import 'relative_imports.dart';
 import 'report.dart';
 import 'sarif.dart';
 
@@ -52,6 +54,9 @@ Future<Result> analyze(Args args, {LibraryPlugins? plugins}) async {
   }
   if (!_rulesRegistered) {
     registerLintRules();
+    Registry.ruleRegistry.registerLintRule(
+      PreferRelativeImportsAcrossTargets(),
+    );
     _rulesRegistered = true;
   }
   final exceptions = ExceptionRecorder();

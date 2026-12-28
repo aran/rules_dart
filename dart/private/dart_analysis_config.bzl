@@ -20,6 +20,7 @@ _PLUGIN_ANALYZER_SRCS = [
         "library_plugins.dart",
         "plugin_rules.dart",
         "plugins.dart",
+        "relative_imports.dart",
         "report.dart",
         "sarif.dart",
         "summarize.dart",

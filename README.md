@@ -2238,9 +2238,6 @@ reason and the flag that turns summaries off:
   `final` or `sealed` itself (`subtype_of_base_is_not_base_final_or_sealed` and
   its relatives). The summary analyzer finds those classes and fails with the
   error the analyzer would have reported.
-- **`prefer_relative_imports` in a package split across targets.** The lint
-  doesn't fire for a `package:` import of the same package's file in another
-  target. With the lint on, the summary analyzer finds those imports and fails.
 - **Context messages.** A diagnostic's context message that points into a
   dependency ("'x' refers to a public property", "the error is in the field
   initializer of 'E'") loses its location or is left out. The diagnostic itself
