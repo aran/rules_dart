@@ -101,7 +101,7 @@ def _reader_context(os_name, arch, written, deleted, platform = "linux-x64", pro
         execute = lambda *_args, **_kwargs: struct(return_code = 0, stdout = "", stderr = ""),
         file = write,
         original_name = "pubspec_reader-" + platform,
-        os = struct(name = os_name, arch = arch),
+        os = struct(name = os_name, arch = arch, environ = {}),
         path = lambda _: struct(dirname = struct(realpath = "/output_base/external/yaml"), exists = True),
         read = lambda _: "",
         repo_metadata = lambda reproducible: struct(reproducible = reproducible),
