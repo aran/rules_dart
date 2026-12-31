@@ -1,0 +1,5 @@
+name: own_member
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.11.0

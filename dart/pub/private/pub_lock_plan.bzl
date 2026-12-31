@@ -46,6 +46,7 @@ load(
     "resolved_pubspecs",
     "unbuildable_and_fetched_errors",
 )
+load("//dart/pub/private:pub_lock_own.bzl", "with_own_packages")
 
 visibility("//dart/...")
 
@@ -239,6 +240,15 @@ def plan_pub_locks(locks, prefix, declarations = [], supplied = None, check = "w
         extension = extension,
     ))
     errors.extend(_hub_name_errors(locks, by_name, prefix, extension))
+
+    # A lock does not list the packages it belongs to, and one of its packages
+    # can depend on them: those the tag names are planned as its `path` packages.
+    if ctx != None:
+        own = [with_own_packages(ctx, lock.tag.lock, lock.packages, lock.tag.resolve.keys() + lock.tag.build_from_pubspec) for lock in locks]
+        own_errors = [error for o in own for error in o.errors]
+        if own_errors:
+            return _plan(errors + own_errors, warnings)
+        locks = [struct(module = lock.module, tag = lock.tag, packages = o.packages) for lock, o in zip(locks, own)]
 
     # Until each lock's own mapping is right, what serves its packages is
     # unknown.

@@ -1,0 +1,7 @@
+name: back
+publish_to: none
+environment:
+  sdk: ^3.11.0
+dependencies:
+  own_member: any
+  own_root: any

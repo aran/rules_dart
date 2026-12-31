@@ -103,7 +103,8 @@ _from_lock = tag_class(
                   "`hosted`, `git` or `sdk` package may be listed here. A listed package is that target " +
                   "for the whole build: its hub label aliases it, and every locked package " +
                   "that depends on it depends on the target. The lock's version of it is not " +
-                  "checked. A name the lock does not list is an error, as is a package two " +
+                  "checked. The lock's own package, or a member of its workspace, may be listed too, when a " +
+                  "locked package depends on it. Any other name the lock does not list is an error, as is a package two " +
                   "`from_lock` calls map to different targets.",
             default = {},
         ),

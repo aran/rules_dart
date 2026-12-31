@@ -799,7 +799,7 @@ A lock also lists the `path` packages your pubspec depends on. rules_dart
 doesn't guess how to build them. You name each one in exactly one of three
 attributes of `pub.from_lock()`: `resolve`, `build_from_pubspec` or `ignored`.
 A `path` package left out fails when the lock is read, and so does a name the
-lock doesn't list.
+lock doesn't list, other than [its own packages](#a-locks-own-packages).
 
 `resolve` serves a package from a target of yours. Use it for a local package
 that has its own BUILD files. It works for a hosted, git or sdk package too, to
@@ -874,10 +874,32 @@ SDK in another.
 
 A [pub workspace](https://dart.dev/tools/pub/workspaces) needs none of these.
 Its lock, the one beside the root `pubspec.yaml`, lists only the packages the
-workspace fetches, never its members. Pass that lock to `pub.from_lock()`, and
+workspace fetches, never its members. Name a member only when a
+fetched package [depends on it](#a-locks-own-packages). Pass that lock to `pub.from_lock()`, and
 build each member as a package of your own, with its BUILD file and its
 `dart_package_metadata`. Members that use each other name each other's targets
 in `deps`.
+
+#### A lock's own packages
+
+A lock never lists the package it was made for. When a locked package depends on
+that one, as `test_core` does on `args`, pub uses your local copy. Name the
+target that builds it in `resolve`:
+
+```starlark
+# In the repository of package:args
+pub.from_lock(
+    name = "pub_deps",
+    lock = "//:pubspec.lock",
+    resolve = {"args": "//:args"},
+)
+```
+
+The name must be the one in the `pubspec.yaml` beside the lock. The lock of a
+[pub workspace](https://dart.dev/tools/pub/workspaces) doesn't list the
+workspace's members either, so you can name those the same way. Where the
+workspace lists its members by a glob, only `*` within a directory's name is
+read. A package without a BUILD file goes in `build_from_pubspec` instead.
 
 ### Packages that depend on each other
 

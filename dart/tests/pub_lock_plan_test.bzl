@@ -43,6 +43,20 @@ def _contains(env, text, *fragments):
     for fragment in fragments:
         asserts.true(env, fragment in text, "expected {} in:\n{}".format(repr(fragment), text))
 
+def _every_refusal_at_once_test_impl(ctx):
+    env = unittest.begin(ctx)
+
+    # As the extension plans: with the `module_ctx`, which nothing here reads.
+    # A declaration refused before the locks are looked at hides none of theirs.
+    locks = [
+        _lock(_ROOT, "//a:pubspec.lock", {"foo": _git(_COMMIT_A)}),
+        _lock(_ROOT, "//b:pubspec.lock", {"foo": _git(_COMMIT_B)}, name = "b"),
+    ]
+    unpinned = struct(module = _ROOT, tag = struct(name = "path", version = "1.9.1", sha256 = ""))
+    errors = "\n".join(_plan(locks, [unpinned], ctx = struct()).errors)
+    _contains(env, errors, 'No sha256 is pinned for pub package "path"', 'Git package "foo" is locked differently across lock files')
+    return unittest.end(env)
+
 def _root_git_wins_test_impl(ctx):
     env = unittest.begin(ctx)
 
@@ -341,6 +355,7 @@ _t8_test = unittest.make(_hub_names_test_impl)
 _t9_test = unittest.make(_root_sdk_decides_nothing_test_impl)
 _t10_test = unittest.make(_ignored_and_listed_disagree_test_impl)
 _t11_test = unittest.make(_unbuildable_and_fetched_disagree_test_impl)
+_t12_test = unittest.make(_every_refusal_at_once_test_impl)
 
 def pub_lock_plan_test_suite(name):
-    small_unittest_suite(name, _t0_test, _t1_test, _t2_test, _t3_test, _t4_test, _t5_test, _t6_test, _t7_test, _t8_test, _t9_test, _t10_test, _t11_test)
+    small_unittest_suite(name, _t0_test, _t1_test, _t2_test, _t3_test, _t4_test, _t5_test, _t6_test, _t7_test, _t8_test, _t9_test, _t10_test, _t11_test, _t12_test)

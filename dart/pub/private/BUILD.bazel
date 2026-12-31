@@ -76,7 +76,19 @@ bzl_library(
     deps = [
         ":pub_archive",
         ":pub_lock_checks",
+        ":pub_lock_own",
         "//dart/pub:pub_versions",
+    ],
+)
+
+bzl_library(
+    name = "pub_lock_own",
+    srcs = ["pub_lock_own.bzl"],
+    visibility = ["//dart/pub:__subpackages__"],
+    deps = [
+        ":build_content",
+        ":pub_path",
+        "//dart/pub/private/pubspec_reader:reader",
     ],
 )
 

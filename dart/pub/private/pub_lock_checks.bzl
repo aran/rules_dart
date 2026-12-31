@@ -56,6 +56,11 @@ def _suggested_target(lock, info):
         return "//..."
     return "//%s:<target>" % _path_in_repo(lock, path)
 
+_OWN_PACKAGES = (
+    " Besides the lock's packages, it takes those the lock belongs to: the package whose " +
+    "pubspec.yaml is beside it, and the members of that package's workspace."
+)
+
 def pub_lock_mapping_error(call, lock, packages, resolve = {}, build_from_pubspec = [], ignored = {}):
     """What is wrong with how one call of a `from_lock` tag maps its lock's packages.
 
@@ -64,7 +69,8 @@ def pub_lock_mapping_error(call, lock, packages, resolve = {}, build_from_pubspe
     (a target builds it), `build_from_pubspec` (its directory is built as a
     hosted package is) or `ignored` (nothing builds it, for a reason).
 
-    Refused: a name the lock does not list, a non-`path` package in
+    Refused: a name the lock does not list (`packages` holds the packages it
+    belongs to that the tag names too, see `pub_lock_own.bzl`), a non-`path` package in
     `build_from_pubspec` or `ignored`, a package named twice, and a `path`
     package named nowhere. Where the directory is, outside the lock's repository
     too, is the lock's to say, as it is pub's.
@@ -87,11 +93,12 @@ def pub_lock_mapping_error(call, lock, packages, resolve = {}, build_from_pubspe
         stale = sorted([name for name in names if name not in packages])
         if stale:
             problems.append(
-                "  - `%s` %s %s, which the lock does not list. Remove %s." % (
+                "  - `%s` %s %s, which the lock does not list. Remove %s.%s" % (
                     attr_name,
                     "maps" if attr_name == "resolve" else "names",
                     ", ".join(["`%s`" % n for n in stale]),
                     "them" if len(stale) > 1 else "it",
+                    _OWN_PACKAGES if attr_name != "ignored" else "",
                 ),
             )
         if attr_name != "resolve":

@@ -1,0 +1,26 @@
+load("@rules_dart//dart:defs.bzl", "dart_library", "dart_package_metadata", "dart_test")
+
+exports_files(["pubspec.lock"])
+
+# `back` is locked. It depends on the package the lock belongs to and on a member
+# of its workspace, neither of which the lock lists: `resolve` maps the first to
+# the target here, and the second, with no BUILD file, is built from its pubspec.
+dart_package_metadata(
+    name = "metadata",
+    package_name = "own_root",
+    language_version = "3.11",
+)
+
+dart_library(
+    name = "own",
+    srcs = ["lib/own_root.dart"],
+    package = ":metadata",
+    visibility = ["//visibility:public"],
+)
+
+dart_test(
+    name = "own_packages_test",
+    size = "small",
+    main = "own_packages_test.dart",
+    deps = ["@own_deps//:back"],
+)

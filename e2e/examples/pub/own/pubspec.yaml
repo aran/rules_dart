@@ -1,0 +1,9 @@
+name: own_root
+publish_to: none
+environment:
+  sdk: ^3.11.0
+workspace:
+  - member
+dev_dependencies:
+  back:
+    path: back

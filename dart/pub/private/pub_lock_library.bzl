@@ -63,7 +63,7 @@ def unsupplied_dependency_error(package, version, dep, why):
         "Pub package `{package}` {version} depends on `{dep}`, which is {why}, " +
         "so nothing supplies `{dep}` and `{package}` would be built without it. " +
         "`pub.from_lock()` fetches only hosted and git packages. Map it to a target that builds it, " +
-        "with `resolve = {{\"{dep}\": ...}}` on the `pub.from_lock()` that lists it, or " +
+        "with `resolve = {{\"{dep}\": ...}}` on the `pub.from_lock()` whose lock lists it or is its own, or " +
         "declare it with `pub.package(name = \"{dep}\", version = ..., sha256 = ...)`. " +
         "Flutter SDK packages come from rules_flutter's pub extension."
     ).format(package = package, version = version, dep = dep, why = why)

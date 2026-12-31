@@ -209,6 +209,19 @@ pub.from_lock(
     lock = "//pub/path:pubspec.lock",
 )
 
+# pub/own: the lock of a pub workspace, which lists neither the workspace's root
+# package nor its member. `back`, which it does list, depends on both.
+pub.from_lock(
+    name = "own_deps",
+    build_from_pubspec = [
+        "back",
+        "own_member",
+    ],
+    lock = "//pub/own:pubspec.lock",
+    resolve = {"own_root": "//pub/own"},
+)
+use_repo(pub, "own_deps")
+
 # `has_build` has a BUILD file of its own, so building it from its pubspec is
 # refused, for the builds using it; CI builds `@refused//:has_build` and expects
 # the error.
