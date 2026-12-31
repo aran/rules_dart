@@ -402,9 +402,11 @@ def dart_program_assets_actions(ctx, package, deps, name, recorded_uses = None, 
 
     Returns:
       A struct: `info` (the program's `DartProgramAssetsInfo`) and
-      `validation_outputs` (Files to put in an `_validation` output group, so
-      that every link hook runs whenever the target builds, whatever its
-      consumers read). What a kernel of the program maps is
+      `validation_outputs` (Files for the `_validation` output group of a rule
+      whose default outputs need no action handed the data assets, so that
+      every link hook still runs whenever the target builds; such an action
+      reads them all, and a validation also runs for whatever depends on the
+      target, an analysis included). What a kernel of the program maps is
       `program_kernel_code_assets(info)`.
     """
     packages = program_packages(package, deps)

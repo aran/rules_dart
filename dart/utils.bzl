@@ -405,7 +405,10 @@ COPY_TO_DIRECTORY_TOOLCHAINS = _COPY_TO_DIRECTORY_TOOLCHAINS
 #     )
 #
 # It returns `info`, the program's `DartProgramAssetsInfo`, and
-# `validation_outputs`, for an `_validation` output group. The packages are
+# `validation_outputs`, for the `_validation` output group of a rule whose
+# default outputs need no action handed the data assets (one that is reads every
+# hook's output, and a validation would run the hooks for a mere analysis of the
+# target too). The packages are
 # `program_packages(package, deps)`. `code_config` is what each link hook is
 # told of a target that loads code assets, upstream's
 # `config.extensions.code_assets` object: a Dart VM program's is

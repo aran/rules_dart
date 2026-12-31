@@ -3796,10 +3796,11 @@ def _bundle_impl(ctx):
         executable = ctx.executable._bundler,
         arguments = [args, a.args],      # the tool gets --program-assets=<file>
         inputs = depset(inputs, transitive = [a.inputs]),
+        outputs = [bundle],
         execution_requirements = {"supports-path-mapping": "1"},
         ...
     )
-    return [OutputGroupInfo(_validation = depset(assets.validation_outputs)), ...]
+    return [DefaultInfo(files = depset([bundle])), ...]   # building it runs every hook
 
 bundle = rule(
     implementation = _bundle_impl,
@@ -3875,8 +3876,12 @@ For any other id it fails, naming the `link_hook_assets` to add.
 Read it through the helpers. A consumer that reads only `data_assets` and
 `code_assets` misses what the hooks emit.
 
-**Validation.** Put the result's `validation_outputs` in the rule's
-`_validation` output group. Then every hook runs whenever the target builds.
+**Running every hook.** A hook can refuse the program, so it must run whenever
+the program is built. An action handed the data assets reads every hook's output,
+so a rule whose default outputs need such an action has nothing to add. A rule
+without one puts the result's `validation_outputs` in its `_validation` output
+group. Don't do both: Bazel runs a target's validations for anything that depends
+on it, so an analysis of an application would compile the whole program.
 
 #### The program-assets file
 
