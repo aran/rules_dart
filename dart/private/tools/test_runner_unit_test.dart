@@ -586,12 +586,12 @@ void main() {
     ];
 
     test('is one testcase per case, hiding passing loading pseudo-tests', () {
-      final xml = launcher.junitXml([
-        'not json',
-        '',
-        '[1]',
-        ...events(),
-      ], suiteName: 'suite');
+      final xml = launcher.junitXml(
+        launcher.reportEvents(
+          ['not json', '', '[1]', ...events(), '{"type":"testSt'].join('\n'),
+        ),
+        suiteName: 'suite',
+      );
       expect(
         [
           for (final m in RegExp(r'<testcase name="([^"]*)"').allMatches(xml))
@@ -614,7 +614,10 @@ void main() {
     });
 
     test('reports each case\'s time, output, failure and skip', () {
-      final xml = launcher.junitXml(events(), suiteName: 'suite');
+      final xml = launcher.junitXml(
+        launcher.reportEvents(events().join('\n')),
+        suiteName: 'suite',
+      );
       expect(xml, contains('classname="suite" time="1.500">'));
       expect(xml, contains('<system-out>hello\n</system-out>'));
       expect(xml, contains('<failure message="Expected: 1">'));
@@ -632,5 +635,85 @@ void main() {
         ),
       );
     });
+
+    test('is an error for a case that never finished', () {
+      final xml = launcher.junitXml([
+        start(1, 'exits'),
+        {'type': 'print', 'testID': 1, 'message': 'hello'},
+      ], suiteName: 's');
+      expect(xml, contains('tests="1" failures="0" errors="1"'));
+      expect(xml, contains('<testcase name="exits"'));
+      expect(xml, contains('did not finish'));
+      expect(xml, contains('hello'));
+    });
+
+    test('is an error for a case that failed after it finished', () {
+      final xml = launcher.junitXml([
+        start(1, 'late'),
+        done(1),
+        {'type': 'error', 'testID': 1, 'error': 'late', 'stackTrace': ''},
+      ], suiteName: 's');
+      expect(xml, contains('tests="1" failures="0" errors="1"'));
+      expect(xml, contains('<error message="late">'));
+    });
+
+    test('replaces what XML cannot hold', () {
+      final xml = launcher.junitXml([
+        start(1, 'red'),
+        {'type': 'print', 'testID': 1, 'message': '\x1b[31mred\x00\ttab'},
+        done(1),
+      ], suiteName: 's');
+      expect(xml, contains('\uFFFD[31mred\uFFFD\ttab'));
+    });
+  });
+
+  // `package:test` ends every run with `done`, so what else a passing exit
+  // code comes with is not a pass.
+  group('falsePass', () {
+    test('is null for a run package:test says succeeded', () {
+      expect(
+        launcher.falsePass([
+          start(1, 'a'),
+          done(1),
+          {'type': 'done', 'success': true},
+        ]),
+        isNull,
+      );
+    });
+
+    test('names what had not finished when the process exited', () {
+      expect(
+        launcher.falsePass([start(1, 'a'), done(1), start(2, 'b')]),
+        allOf(contains('`exit()`'), endsWith('Unfinished:\n  b')),
+      );
+    });
+
+    test('is a report with nothing in it', () {
+      expect(launcher.falsePass(const []), contains('`exit()`'));
+    });
+
+    test('is a run that failed or was cut short', () {
+      for (final success in [false, null]) {
+        expect(
+          launcher.falsePass([
+            {'type': 'done', 'success': success},
+          ]),
+          contains('reported a failure'),
+        );
+      }
+    });
   });
 }
+
+Map<String, dynamic> start(int id, String name) => {
+  'type': 'testStart',
+  'test': {'id': id, 'name': name},
+  'time': 0,
+};
+
+Map<String, dynamic> done(int id) => {
+  'type': 'testDone',
+  'testID': id,
+  'result': 'success',
+  'time': 0,
+};

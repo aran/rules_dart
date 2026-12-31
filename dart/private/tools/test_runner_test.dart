@@ -308,6 +308,63 @@ void main(List<String> args) {
     });
   });
 
+  // The exit code is the whole process's, so a test can end the runner with a
+  // code that passes before every case ran.
+  group('a run that did not pass fails, whatever its exit code:', () {
+    late Directory tmp;
+    setUp(() => tmp = Directory.systemTemp.createTempSync('false_pass.'));
+    tearDown(() => tmp.deleteSync(recursive: true));
+
+    Future<String> fails(String how) async {
+      final result = await Process.run(
+        runfiles.rlocation(args[1]),
+        const [],
+        environment: {
+          for (final MapEntry(:key, :value) in Platform.environment.entries)
+            if (!key.startsWith('TESTBRIDGE_') && !key.startsWith('TEST_SHARD'))
+              key: value,
+          'RULES_DART_RUNNER_SNAPSHOT_DIR': runnerCache.path,
+          'RUNNER_FIXTURE_FALSE_PASS': how,
+          'TEST_TMPDIR': (Directory('${tmp.path}/tmp')..createSync()).path,
+          'XML_OUTPUT_FILE': '${tmp.path}/test.xml',
+        },
+        includeParentEnvironment: false,
+      );
+      expect(result.exitCode, 1, reason: '${result.stdout}${result.stderr}');
+      return '${result.stderr}';
+    }
+
+    test('a test that calls exit(0)', () async {
+      expect(
+        await fails('exit'),
+        contains('exited before package:test finished'),
+      );
+    });
+
+    test(
+      'a test that calls exit(0) after emptying TEST_TMPDIR',
+      () async {
+        expect(
+          await fails('cleared'),
+          contains('exited before package:test finished'),
+        );
+      },
+      // Windows deletes no open file.
+      skip: Platform.isWindows,
+    );
+
+    test('a failure whose exit code an isolate replaces', () async {
+      expect(
+        await fails('isolate'),
+        contains('package:test reported a failure'),
+      );
+      expect(
+        File('${tmp.path}/test.xml').readAsStringSync(),
+        contains('<testcase name="fails"'),
+      );
+    });
+  });
+
   // Bazel keeps a test's wall time only; the launcher records its CPU, the
   // test's included, beside the result.
   test('annotates the CPU of the launcher and the test', () async {

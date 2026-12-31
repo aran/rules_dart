@@ -21,7 +21,9 @@ import 'windows_job.dart';
 /// `--name`, sharding becomes `--total-shards`/`--shard-index`, the runner's
 /// JSON report becomes the JUnit XML Bazel reads, and `package:test`'s own
 /// 30-second default per case is replaced by Bazel's `TEST_TIMEOUT`, so that
-/// Bazel's `size`/`timeout` is the limit. Cases are selected by tag with the
+/// Bazel's `size`/`timeout` is the limit. A run passes only if that report says
+/// it finished and succeeded, whatever the exit code, which a test can set
+/// ([falsePass]). Cases are selected by tag with the
 /// target's `include_tags`/`exclude_tags` and the run's `DART_TEST_TAGS`/
 /// `DART_TEST_EXCLUDE_TAGS` (`TagSelection`), and a run's
 /// `DART_TEST_ORDERING_SEED` shuffles the cases. The runner reads no
@@ -654,6 +656,9 @@ Future<int> _runUnderRunner({
   final xmlOutput = env['XML_OUTPUT_FILE'];
   final shardStatus = env['TEST_SHARD_STATUS_FILE'];
   final report = _join(tmp.path, 'results.json');
+  // Opened before the run, so that it is read even if the test empties
+  // `TEST_TMPDIR`: the runner writes over this same file.
+  final written = (File(report)..createSync()).openSync();
 
   // Touched before the run, as Bazel asks: it is how a test runner says it
   // supports sharding at all.
@@ -754,6 +759,8 @@ Future<int> _runUnderRunner({
     rethrow;
   }
   var code = await _relay.wait(vm);
+  final reported = written.readSync(written.lengthSync());
+  written.closeSync();
   // Ended by a signal: nothing more is worth the time the supervisor gave.
   if (_relay.signalled) {
     if (plan is TrainSnapshot) plan.abandon();
@@ -762,9 +769,21 @@ Future<int> _runUnderRunner({
 
   // The runner writes its report from the start, so a run that failed without
   // one never started the runner: the VM refused the snapshot.
-  if (plan is StartFromSnapshot && code != 0 && !File(report).existsSync()) {
+  if (plan is StartFromSnapshot && code != 0 && reported.isEmpty) {
     stderr.writeln(cache!.refused(plan.snapshot, code));
     return 1;
+  }
+
+  // An `exit()` can end the VM inside a character.
+  final events = reportEvents(utf8.decode(reported, allowMalformed: true));
+  // The exit code is the whole process's: `exit()` in a test ends the runner
+  // with the test's code, and an isolate a test left running can set another.
+  // A code that would pass has to be the runner's own.
+  if (code == 0 || code == _noTestsRan) {
+    if (falsePass(events) case final why?) {
+      stderr.writeln('dart_test: $testPath fails: $why');
+      code = 1;
+    }
   }
 
   // A filter or a run's tags that select nothing here, or a shard that drew
@@ -806,13 +825,9 @@ Future<int> _runUnderRunner({
     }
   }
 
-  if (xmlOutput != null) {
-    final reportFile = File(report);
-    if (reportFile.existsSync()) {
-      File(xmlOutput).writeAsStringSync(
-        junitXml(reportFile.readAsLinesSync(), suiteName: testPath),
-      );
-    }
+  // With no event to report, Bazel writes a report of its own from the log.
+  if (xmlOutput != null && events.isNotEmpty) {
+    File(xmlOutput).writeAsStringSync(junitXml(events, suiteName: testPath));
   }
 
   // The test's result is settled; the training is a run of its own on the
@@ -1033,24 +1048,68 @@ void _copyFile(String from, String to) {
   File(File(from).resolveSymbolicLinksSync()).copySync(to);
 }
 
+/// The events of `package:test`'s JSON [report], without the line an `exit()`
+/// cut short.
+List<Map<String, dynamic>> reportEvents(String report) {
+  final events = <Map<String, dynamic>>[];
+  for (final line in const LineSplitter().convert(report)) {
+    if (line.trim().isEmpty) continue;
+    try {
+      if (jsonDecode(line) case final Map<String, dynamic> event) {
+        events.add(event);
+      }
+    } on FormatException {
+      continue;
+    }
+  }
+  return events;
+}
+
+/// Why a run that ended with a passing exit code did not pass, by its report's
+/// [events]; null when it did.
+///
+/// `package:test` ends every run with a `done` event that says whether it
+/// succeeded, so a run without one did not get to its end.
+String? falsePass(List<Map<String, dynamic>> events) {
+  final names = <Object?, String>{};
+  final unfinished = <Object?>{};
+  for (final event in events) {
+    switch (event['type']) {
+      case 'testStart':
+        final test = event['test'] as Map<String, dynamic>;
+        names[test['id']] = test['name'] as String;
+        unfinished.add(test['id']);
+      case 'testDone':
+        unfinished.remove(event['testID']);
+      case 'done':
+        return event['success'] == true
+            ? null
+            : 'package:test reported a failure, but the process exited as if '
+                  'it had passed. An isolate a test left running may have set '
+                  '`exitCode`.';
+    }
+  }
+  return [
+    'the process exited before package:test finished, as a call to `exit()` '
+        'makes it. Cases that had not started did not run.',
+    if (unfinished.isNotEmpty) 'Unfinished:',
+    for (final id in unfinished) '  ${names[id]}',
+  ].join('\n');
+}
+
 /// Converts `package:test`'s JSON reporter output into JUnit XML, one
 /// `testcase` per test the runner did not hide (it hides its own "loading"
-/// pseudo-tests unless they fail).
-String junitXml(List<String> lines, {required String suiteName}) {
+/// pseudo-tests unless they fail). A test that started and has no result, in a
+/// run that ended early, is an error.
+String junitXml(
+  List<Map<String, dynamic>> events, {
+  required String suiteName,
+}) {
   final names = <int, String>{};
   final starts = <int, int>{};
   final cases = <_Case>[];
   final byId = <int, _Case>{};
-  for (final line in lines) {
-    if (line.trim().isEmpty) continue;
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(line);
-    } on FormatException {
-      continue;
-    }
-    if (decoded is! Map<String, dynamic>) continue;
-    final event = decoded;
+  for (final event in events) {
     switch (event['type']) {
       case 'testStart':
         final test = event['test'] as Map<String, dynamic>;
@@ -1059,9 +1118,10 @@ String junitXml(List<String> lines, {required String suiteName}) {
         starts[id] = event['time'] as int;
       case 'error':
         final id = event['testID'] as int;
-        (byId[id] ??= _Case(
-          id,
-        )).errors.add('${event['error']}\n${event['stackTrace']}');
+        final c = byId[id] ??= _Case(id);
+        c.errors.add('${event['error']}\n${event['stackTrace']}');
+        // `package:test` fails the run for an error after a case's end.
+        if (c.done && c.result == 'success') c.result = 'error';
       case 'print':
         final id = event['testID'] as int;
         (byId[id] ??= _Case(id)).output.writeln(event['message']);
@@ -1069,12 +1129,21 @@ String junitXml(List<String> lines, {required String suiteName}) {
         final id = event['testID'] as int;
         final c = byId[id] ??= _Case(id);
         c
+          ..done = true
           ..hidden = event['hidden'] as bool? ?? false
           ..skipped = event['skipped'] as bool? ?? false
           ..result = event['result'] as String? ?? 'success'
           ..millis = (event['time'] as int) - (starts[id] ?? 0);
         cases.add(c);
     }
+  }
+  for (final id in starts.keys) {
+    final c = byId[id] ??= _Case(id);
+    if (c.done) continue;
+    c
+      ..result = 'error'
+      ..errors.add('did not finish: the test process exited');
+    cases.add(c);
   }
 
   final shown = [
@@ -1084,7 +1153,7 @@ String junitXml(List<String> lines, {required String suiteName}) {
   String seconds(int ms) => (ms / 1000).toStringAsFixed(3);
   final failures = shown.where((c) => c.result == 'failure').length;
   final errors = shown.where((c) => c.result == 'error').length;
-  final skipped = shown.where((c) => c.skipped).length;
+  final skipped = shown.where((c) => c.skipped && c.result == 'success').length;
   final total = shown.fold<int>(0, (sum, c) => sum + c.millis);
 
   final out = StringBuffer()
@@ -1100,7 +1169,7 @@ String junitXml(List<String> lines, {required String suiteName}) {
       '    <testcase name="${_attr(names[c.id] ?? 'test ${c.id}')}" '
       'classname="${_attr(suiteName)}" time="${seconds(c.millis)}">',
     );
-    if (c.skipped) {
+    if (c.skipped && c.result == 'success') {
       out.write('<skipped/>');
     } else if (c.result != 'success') {
       final tag = c.result == 'failure' ? 'failure' : 'error';
@@ -1127,14 +1196,22 @@ class _Case {
   final int id;
   final List<String> errors = [];
   final StringBuffer output = StringBuffer();
+  bool done = false;
   bool hidden = false;
   bool skipped = false;
   String result = 'success';
   int millis = 0;
 }
 
-String _text(String s) =>
-    s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+/// The control characters XML 1.0 cannot hold, not even escaped: terminal
+/// colours, for one.
+final _notXml = RegExp('[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\uFFFE\\uFFFF]');
+
+String _text(String s) => s
+    .replaceAll(_notXml, '\uFFFD')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
 
 String _attr(String s) => _text(s).replaceAll('"', '&quot;');
 

@@ -1568,6 +1568,8 @@ then work on the file's cases:
 - `shard_count` splits the file's cases across shards. A shard that draws no
   case passes.
 - Each case appears in Bazel's test report (`test.xml`).
+- A test that calls `exit()` fails, even with code 0, because it ends the run
+  before the remaining cases.
 - The target's `size` or `timeout` is the time limit. `package:test`'s default
   of 30 seconds per case doesn't apply. A `timeout:` that a test states on its
   own case still does.
