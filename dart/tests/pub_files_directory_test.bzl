@@ -4,10 +4,9 @@ A hosted package's source repository names its files by label in the files
 repository and links none of them, so a cache can hand it to another output base.
 """
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
-load("@pub_files_directories//:survivors.bzl", "LINKS_KEPT", "OUTSIDE_BUILD_FILE")
-load("@pub_fixture_member_links//:links.bzl", "LINKS")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//dart/pub:pub_library.bzl", "DartPackageMemberInfo")
+load(":recorded_values.bzl", "RecordedValuesInfo")
 
 _FILES = Label("@pub_fixture_files//:BUILD.bazel")
 _DIRECTORIES = Label("@pub_files_directories//:BUILD.bazel")
@@ -63,24 +62,16 @@ def _exported_test_impl(ctx):
 # label, as a Flutter plugin's member names its platform sources.
 _exported_test = analysistest.make(_exported_test_impl)
 
-def _member_links_nothing_test_impl(ctx):
-    env = unittest.begin(ctx)
-    asserts.equals(env, [], LINKS)
-    return unittest.end(env)
+def _recorded_values_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    values = analysistest.target_under_test(env)[RecordedValuesInfo].values
+    asserts.equals(env, ctx.attr.want, values)
+    return analysistest.end(env)
 
-_member_links_nothing_test = unittest.make(_member_links_nothing_test_impl)
-
-def _walk_stays_in_root_test_impl(ctx):
-    env = unittest.begin(ctx)
-
-    # `packages/b/escape` links to `outside`: its BUILD file is not the root's.
-    asserts.true(env, OUTSIDE_BUILD_FILE)
-
-    # It and `loop`, a link to `packages/b` itself, are deleted.
-    asserts.equals(env, [], LINKS_KEPT)
-    return unittest.end(env)
-
-_walk_stays_in_root_test = unittest.make(_walk_stays_in_root_test_impl)
+_recorded_values_test = analysistest.make(
+    _recorded_values_test_impl,
+    attrs = {"want": attr.string_list()},
+)
 
 def pub_files_directory_test_suite(name):
     """The test of `@pub_files_linked`, which links `packages/a` of a repository.
@@ -91,12 +82,32 @@ def pub_files_directory_test_suite(name):
     _linked_files_test(name = name + "_linked", target_under_test = "@pub_files_linked//:files")
     _member_by_label_test(name = name + "_member_by_label", target_under_test = "@pub_fixture_member//:fixture")
     _member_in_directory_test(name = name + "_member_in_directory", target_under_test = "@pub_fixture_member_in_directory//:b")
-    _member_links_nothing_test(name = name + "_member_links_nothing", size = "small")
-    _walk_stays_in_root_test(name = name + "_walk_stays_in_root", size = "small")
+    _recorded_values_test(
+        name = name + "_member_links_nothing",
+        size = "small",
+        target_under_test = "@pub_fixture_member_links//:links",
+        want = [],
+    )
+
+    # `packages/b/escape` links to `outside`: its BUILD file is not the root's.
+    _recorded_values_test(
+        name = name + "_walk_stays_in_root",
+        size = "small",
+        target_under_test = "@pub_files_directories//:outside_lib",
+        want = ["BUILD.bazel"],
+    )
+
+    # It and `loop`, a link to `packages/b` itself, are deleted.
+    _recorded_values_test(
+        name = name + "_links_deleted",
+        size = "small",
+        target_under_test = "@pub_files_directories//:links_kept",
+        want = [],
+    )
     native.filegroup(
         name = name + "_exported_files",
         srcs = ["@pub_files_directories//packages/b:android/build.gradle"],
         testonly = True,
     )
     _exported_test(name = name + "_exported", target_under_test = name + "_exported_files")
-    native.test_suite(name = name, tests = [name + "_linked", name + "_member_by_label", name + "_member_in_directory", name + "_member_links_nothing", name + "_exported", name + "_walk_stays_in_root"])
+    native.test_suite(name = name, tests = [name + "_linked", name + "_member_by_label", name + "_member_in_directory", name + "_member_links_nothing", name + "_exported", name + "_walk_stays_in_root", name + "_links_deleted"])

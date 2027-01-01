@@ -7,6 +7,7 @@ precomposed form (NFC), as the archive has it, on every host.
 """
 
 load("//dart/pub/private:pub_archive.bzl", "fetch_pub_archive")
+load(":recorded_values.bzl", "recorded_values_build_content")
 
 _REGISTRY = Label("//dart/tests:pub_archive_registry/packages/nfc_names/versions/1.0.0.tar.gz")
 
@@ -21,8 +22,7 @@ def _pub_archive_names_impl(rctx):
         base_url = "file:///" + str(registry).lstrip("/"),
     )
     names = sorted([child.basename for child in rctx.path("lib").readdir()])
-    rctx.file("BUILD.bazel", "")
-    rctx.file("names.bzl", "NAMES = {}\n".format(json.encode(names)))
+    rctx.file("BUILD.bazel", recorded_values_build_content(names = names))
 
 pub_archive_names = repository_rule(
     implementation = _pub_archive_names_impl,

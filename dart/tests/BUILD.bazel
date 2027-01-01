@@ -207,6 +207,7 @@ bzl_library(
     srcs = ["pub_files_directory.bzl"],
     visibility = ["//visibility:public"],
     deps = [
+        ":recorded_values",
         "//dart/pub:pub_files_root",
         "//dart/pub:pub_lock_package",
     ],
@@ -216,5 +217,14 @@ bzl_library(
     name = "pub_archive_names",
     srcs = ["pub_archive_names.bzl"],
     visibility = ["//visibility:public"],
-    deps = ["//dart/pub/private:pub_archive"],
+    deps = [
+        ":recorded_values",
+        "//dart/pub/private:pub_archive",
+    ],
+)
+
+bzl_library(
+    name = "recorded_values",
+    srcs = ["recorded_values.bzl"],
+    visibility = ["//visibility:public"],
 )

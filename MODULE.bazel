@@ -212,48 +212,66 @@ use_repo(
 # for their own tests.
 kernel_checkout_files = use_repo_rule("//dart/tests:kernel_checkout.bzl", "kernel_checkout_files")
 
-kernel_checkout_files(name = "kernel_checkout_files")
+kernel_checkout_files(
+    name = "kernel_checkout_files",
+    dev_dependency = True,
+)
 
 # What a machine with no Dart SDK registers, for the test of its error.
 unsupported_host_toolchains = use_repo_rule("//dart/tests:unsupported_host_toolchains.bzl", "unsupported_host_toolchains")
 
-unsupported_host_toolchains(name = "unsupported_host_toolchains")
+unsupported_host_toolchains(
+    name = "unsupported_host_toolchains",
+    dev_dependency = True,
+)
 
 # One repository holding two packages' files, and a source repository linking
 # one of them in, for the test of files roots in directories.
 pub_files_directories = use_repo_rule("//dart/tests:pub_files_directory.bzl", "pub_files_directories")
 
-pub_files_directories(name = "pub_files_directories")
+pub_files_directories(
+    name = "pub_files_directories",
+    dev_dependency = True,
+)
 
 pub_files_linked = use_repo_rule("//dart/tests:pub_files_directory.bzl", "pub_files_linked")
 
 pub_files_linked(
     name = "pub_files_linked",
+    dev_dependency = True,
     files = "@pub_files_directories//packages/a:BUILD.bazel",
 )
 
-# A hosted package's files and the member built over them, for the test that
-# the member links nothing.
 # A hosted package whose archive names a file in precomposed Unicode, for the
 # test that extraction keeps the name's bytes.
 pub_archive_names = use_repo_rule("//dart/tests:pub_archive_names.bzl", "pub_archive_names")
 
-pub_archive_names(name = "pub_archive_names")
+pub_archive_names(
+    name = "pub_archive_names",
+    dev_dependency = True,
+)
 
+# A hosted package's files and the member built over them, for the test that
+# the member links nothing.
 pub_files_fetched_fixture = use_repo_rule("//dart/tests:pub_files_directory.bzl", "pub_files_fetched_fixture")
 
-pub_files_fetched_fixture(name = "pub_fixture_files")
+pub_files_fetched_fixture(
+    name = "pub_fixture_files",
+    dev_dependency = True,
+)
 
 pub_lock_package = use_repo_rule("//dart/pub:pub_lock_package.bzl", "pub_lock_package")
 
 pub_lock_package(
     name = "pub_fixture_member",
+    dev_dependency = True,
     files = "@pub_fixture_files//:BUILD.bazel",
 )
 
 # The same over a files root in a directory of its repository.
 pub_lock_package(
     name = "pub_fixture_member_in_directory",
+    dev_dependency = True,
     files = "@pub_files_directories//packages/b:BUILD.bazel",
 )
 
@@ -261,6 +279,7 @@ pub_member_links = use_repo_rule("//dart/tests:pub_files_directory.bzl", "pub_me
 
 pub_member_links(
     name = "pub_fixture_member_links",
+    dev_dependency = True,
     member = "@pub_fixture_member//:BUILD.bazel",
 )
 

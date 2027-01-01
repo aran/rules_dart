@@ -12,6 +12,7 @@ entries of that member that are links, which there must be none of.
 
 load("//dart/pub:pub_files_root.bzl", "write_pub_files_root")
 load("//dart/pub:pub_lock_package.bzl", "link_pub_files")
+load(":recorded_values.bzl", "recorded_values_build_content")
 
 def _pub_files_directories_impl(rctx):
     for name in ["a", "b"]:
@@ -41,10 +42,9 @@ def _pub_files_directories_impl(rctx):
             "sha256": "0" * 64,
             "base_url": "https://pub.dev",
         }, directory = "packages/" + name)
-    rctx.file("BUILD.bazel", "")
-    rctx.file("survivors.bzl", "OUTSIDE_BUILD_FILE = {}\nLINKS_KEPT = {}\n".format(
-        rctx.path("outside/lib/BUILD.bazel").exists,
-        json.encode([n for n in ["escape", "loop"] if n in [c.basename for c in rctx.path("packages/b").readdir()]]),
+    rctx.file("BUILD.bazel", recorded_values_build_content(
+        links_kept = [n for n in ["escape", "loop"] if n in [c.basename for c in rctx.path("packages/b").readdir()]],
+        outside_lib = [c.basename for c in rctx.path("outside/lib").readdir()],
     ))
 
 pub_files_directories = repository_rule(
@@ -95,8 +95,7 @@ def _pub_member_links_impl(rctx):
     # The repository's own directory may be a link into the contents cache, so
     # an entry is a link when it does not resolve to a name under that.
     links = [child.basename for child in root.readdir() if str(child.realpath) != str(real.get_child(child.basename))]
-    rctx.file("BUILD.bazel", "")
-    rctx.file("links.bzl", "LINKS = {}\n".format(json.encode(links)))
+    rctx.file("BUILD.bazel", recorded_values_build_content(links = links))
 
 pub_member_links = repository_rule(
     implementation = _pub_member_links_impl,
