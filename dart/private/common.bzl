@@ -1300,17 +1300,17 @@ def generate_package_config(packages, all_srcs, config_file):
     )
 
 def _exec_root_of(f):
-    """Returns the exec-root-relative dir that, prepended to `f.short_path`, yields `f.path`.
+    """The exec-root-relative dir `f` is at its `kernel_root_path` under.
 
     For a source-tree file this is `""` (the exec root itself); for a generated
     file it is its `bazel-out/<cfg>/bin`-style output dir.
     """
-    p = f.path
-    sp = f.short_path
-    root = p[:len(p) - len(sp)] if sp and p.endswith(sp) else p
-    if root.endswith("/"):
-        root = root[:-1]
-    return root
+    rel = kernel_root_path(f.short_path)
+    if f.path == rel:
+        return ""
+    if f.path.endswith("/" + rel):
+        return f.path[:-len(rel) - 1]
+    fail("{} is not at {} under the exec root or an output directory, so a hot reload could not find it.".format(f.path, rel))
 
 def generate_dev_package_config(packages, all_srcs, config_file, scheme = "org-dartlang-app"):
     """`generate_package_config` variant for live hot reload of codegen apps.
@@ -1319,7 +1319,8 @@ def generate_dev_package_config(packages, all_srcs, config_file, scheme = "org-d
     and `bazel-out` would, under the normal generator, get a `rootUri` pointing
     at the frozen assembled (`*.pkgsrcs`) directory — so a dev tool reading it
     sees stale generated output and never sees live source edits. Instead, this
-    emits a `<scheme>:///<package_root>` `rootUri` for each such package and reports
+    emits a `<scheme>:///<package_root>` `rootUri` for each such package (one in
+    another repository is at `external/<repo>`, see `kernel_root_path`) and reports
     the filesystem roots the frontend_server must search (`--filesystem-root`,
     `--filesystem-scheme`) to resolve those scheme URIs across BOTH the live
     source tree and the generated `bazel-out` outputs. Non-assembled packages
@@ -1398,7 +1399,7 @@ def generate_dev_package_config(packages, all_srcs, config_file, scheme = "org-d
         if needs_source_assembly(files):
             root_uri = "{scheme}:///{package_root}".format(
                 scheme = scheme,
-                package_root = pkg.package_root,
+                package_root = kernel_root_path(pkg.package_root),
             )
             lib_prefix = package_lib_prefix(pkg.package_root)
             for f in files:

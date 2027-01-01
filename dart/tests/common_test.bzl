@@ -333,6 +333,26 @@ def _gdpc_non_root_assembled_package_test_impl(ctx):
     asserts.equals(env, ["", "bazel-out/k8/bin"], res.filesystem_roots)
     return unittest.end(env)
 
+def _gdpc_assembled_external_package_test_impl(ctx):
+    # A package of another repository sits at `external/<repo>` under the exec
+    # root and the output directories, whatever its `../<repo>` short_path says.
+    # The URI names it there, as a URI's leading `..` is folded away, so the same
+    # two roots serve it and the app.
+    env = unittest.begin(ctx)
+    pkgs = [_fake_pkg("dep", "../dep+"), _fake_pkg("sub", "../dep+/pkgs/sub")]
+    srcs = [
+        _fake_dev_src("../dep+/lib/d.dart", "external/dep+/lib/d.dart", True),
+        _fake_dev_src("../dep+/lib/src/d.g.dart", "bazel-out/k8/bin/external/dep+/lib/src/d.g.dart", False),
+        _fake_dev_src("../dep+/pkgs/sub/lib/s.dart", "external/dep+/pkgs/sub/lib/s.dart", True),
+        _fake_dev_src("../dep+/pkgs/sub/lib/s.g.dart", "bazel-out/k8/bin/external/dep+/pkgs/sub/lib/s.g.dart", False),
+    ]
+    res = generate_dev_package_config(pkgs, srcs, _fake_config("bazel-out/k8/bin"))
+    asserts.true(env, '"name": "dep", "rootUri": "org-dartlang-app:///external/dep+"' in res.content, res.content)
+    asserts.true(env, '"name": "sub", "rootUri": "org-dartlang-app:///external/dep+/pkgs/sub"' in res.content, res.content)
+    asserts.equals(env, ["", "bazel-out/k8/bin"], res.filesystem_roots)
+    asserts.equals(env, ["package:dep/src/d.g.dart", "package:sub/s.g.dart"], res.generated_source_uris)
+    return unittest.end(env)
+
 def _gdpc_source_packages_lists_first_party_test_impl(ctx):
     # source_packages = (name, package_root) for every package contributing a
     # FIRST-PARTY source file (is_source, short_path not under external/ or ../).
@@ -546,6 +566,7 @@ _t33_test = unittest.make(_hooks_offender_test_impl)
 _t34_test = unittest.make(_resolve_ignores_colocated_sibling_dir_test_impl)
 _t35_test = unittest.make(_resolve_ignores_generated_non_lib_file_test_impl)
 _t36_test = unittest.make(_resolve_nested_package_wins_test_impl)
+_t37_test = unittest.make(_gdpc_assembled_external_package_test_impl)
 
 def common_test_suite(name):
     small_unittest_suite(
@@ -584,4 +605,5 @@ def common_test_suite(name):
         _t34_test,
         _t35_test,
         _t36_test,
+        _t37_test,
     )
