@@ -733,6 +733,7 @@ _SUMMARY_ANALYZER_SRCS = [
     "summary_analyzer/guards.dart",
     "summary_analyzer/library_plugins.dart",
     "summary_analyzer/plugins.dart",
+    "summary_analyzer/relative_imports.dart",
     "summary_analyzer/report.dart",
     "summary_analyzer/sarif.dart",
     "summary_analyzer/summarize.dart",
