@@ -156,11 +156,16 @@ def compile_reader(rctx, exe, notify):
         `struct(error, with_project_sdk)`: `error` is None or what went wrong.
     """
     attr = rctx.attr
+    environment = {"DASH__SUPPRESS_ANALYTICS": "true"}
+    if not rctx.os.name.lower().startswith("windows"):
+        # `dart compile exe` runs `chmod` from PATH, which the PATH Bazel was
+        # started with may not have.
+        environment["PATH"] = ":".join([p for p in [rctx.os.environ.get("PATH"), "/usr/bin:/bin"] if p])
 
     def compile_with(dart):
         return rctx.execute(
             [dart, "compile", "exe", "--packages=package_config.json", "-o", exe, "pubspec_reader.dart"],
-            environment = {"DASH__SUPPRESS_ANALYTICS": "true"},
+            environment = environment,
             timeout = 600,
         )
 
